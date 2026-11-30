@@ -1,0 +1,10 @@
+.DS_Store
+__pycache__/
+*.pyc
+node_modules/
+grow-reviewer/dist/
+grow-reviewer/dist-test/
+grow-reviewer/bundle/
+*.log
+.env
+*.dmg

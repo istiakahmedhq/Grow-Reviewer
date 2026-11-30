@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grow Reviewer</title>
+<link rel="icon" type="image/png" href="/v2/logo.png">
+<link rel="stylesheet" href="/v2/v2.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand"><img src="/v2/logo.png" alt="Grow Reviewer"><span>Grow <em>Reviewer</em></span></div>
+
+  <div class="picker">
+    <button id="pickBtn" class="pickBtn" title="Switch video">
+      <span id="pickDot" class="sdot"></span>
+      <span id="pickTitle">Loading…</span>
+      <svg width="12" height="12" viewBox="0 0 12 12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+    </button>
+    <div id="pickMenu" class="pickMenu hidden">
+      <input id="pickSearch" placeholder="Find a video…" autocomplete="off">
+      <div class="pickFilters">
+        <button data-pf="review" class="on">Needs review</button><button data-pf="all">All</button>
+      </div>
+      <div id="pickList"></div>
+    </div>
+  </div>
+
+  <ol id="steps" class="steps">
+    <li data-s="preview"><b>1</b>Review</li>
+    <li data-s="changes"><b>2</b>Changes</li>
+    <li data-s="approved"><b>3</b>Approved</li>
+    <li data-s="final"><b>4</b>Final</li>
+  </ol>
+
+  <div class="spacer"></div>
+  <button id="setBtn" class="icon" type="button" title="Settings: how previews are made"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg></button>
+  <span id="saveState" class="muted small"></span>
+  <button id="changesBtn" class="btn">Send notes to Claude</button>
+  <button id="approveBtn" class="btn primary">Approve &amp; render final</button>
+</header>
+
+<main id="main">
+  <section id="viewer">
+    <div id="stageWrap">
+      <div id="stage">
+        <select id="cmpL" class="cmpSel hidden" title="The version you are reviewing. Notes go on this side."></select>
+        <video id="video" playsinline preload="metadata"></video>
+        <div id="stageMsg" class="stageMsg hidden"></div>
+        <canvas id="ink" class="ink hidden"></canvas>
+        <div id="bigPlay" class="bigPlay"><svg viewBox="0 0 24 24" width="34" height="34"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></div>
+      </div>
+      <div id="stage2" class="stage2 hidden">
+        <select id="cmpR" class="cmpSel" title="The version to compare against"></select>
+        <video id="video2" playsinline muted preload="metadata"></video>
+      </div>
+    </div>
+
+    <div id="transport">
+      <button id="playBtn" class="icon" title="Play / pause (Space)">
+        <svg id="icPlay" viewBox="0 0 24 24" width="20" height="20"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
+        <svg id="icPause" class="hidden" viewBox="0 0 24 24" width="20" height="20"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg>
+      </button>
+      <button id="back5" class="icon txt" title="Back 5 s (←)">−5</button>
+      <button id="fwd5" class="icon txt" title="Forward 5 s (→)">+5</button>
+      <div id="clock"><span id="curTime">0:00</span><span class="muted"> / <span id="durTime">0:00</span></span></div>
+      <button id="penBtn" class="penBtn" type="button" title="Draw on the frame (D)"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M3 21l3.8-1 11-11-2.8-2.8-11 11L3 21zM16.4 4.8l2.8 2.8 1.4-1.4a1 1 0 000-1.4l-1.4-1.4a1 1 0 00-1.4 0l-1.4 1.4z" fill="currentColor"/></svg><span>Draw</span></button>
+      <div id="inkBar" class="inkBar hidden">
+        <button type="button" class="sw on" data-c="#FF3B30" style="background:#FF3B30" title="Red"></button>
+        <button type="button" class="sw" data-c="#FFD60A" style="background:#FFD60A" title="Yellow"></button>
+        <button type="button" class="sw" data-c="#FFFFFF" style="background:#FFFFFF" title="White"></button>
+        <button type="button" class="inkAct" data-a="arrow" title="Arrow: drag from tail to tip">Arrow</button>
+        <button type="button" class="inkAct" data-a="undo" title="Undo last mark (Cmd+Z)">Undo</button>
+        <button type="button" class="inkAct" data-a="clear" title="Clear the drawing">Clear</button>
+      </div>
+      <div id="nowTags" class="nowTags"></div>
+      <div class="spacer"></div>
+      <select id="rate" title="Speed"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+      <button id="cmpBtn" class="btn sm" type="button" title="Compare two versions side by side (C)">Compare</button>
+      <div class="seg" id="versionToggle" title="Compare with the untouched footage">
+        <button data-v="edited" class="on">Edit</button>
+        <button data-v="original">Original</button>
+      </div>
+    </div>
+  </section>
+
+  <aside id="panel">
+    <nav id="tabs">
+      <button data-tab="notes" class="on">Notes <span id="noteCount" class="count">0</span></button>
+      <button data-tab="edits">What's in it <span id="editCount" class="count">0</span></button>
+      <button data-tab="transcript">Transcript</button>
+      <button data-tab="animations">Animations</button>
+    </nav>
+    <div id="syncBar" class="syncBar hidden" role="alert"></div>
+    <div id="newBar" class="syncBar info hidden" role="status"></div>
+
+    <div id="tab-notes" class="tab">
+      <form id="composer">
+        <div class="cTop">
+          <button type="button" id="cTime" class="timePill" title="Note time - follows the video until you start typing">0:00</button>
+          <span id="cRangeWrap" class="muted small">to <input id="cEnd" placeholder="end" title="Optional: where the stretch ends, like 1:30 (or press E at that moment)"><button type="button" id="cEndNow" class="endNow" title="End the stretch where the video is now (E)">now</button></span>
+          <div class="spacer"></div>
+          <span class="muted small enterHint">Enter to save</span>
+        </div>
+        <div id="cEndErr" class="fieldErr hidden"></div>
+        <textarea id="cText" rows="2" placeholder="What should change here?  (press N anywhere)"></textarea>
+        <div class="cAtt">
+          <button type="button" id="cAttach" class="attBtn" title="Attach anything: B-roll, pictures, fonts, audio, PDFs. You can also drop files anywhere on the page, or paste."><svg viewBox="0 0 24 24" width="15" height="15"><path d="M16.5 6.5l-7.8 7.8a1.8 1.8 0 002.5 2.5l8.2-8.2a3.6 3.6 0 00-5.1-5.1l-8.4 8.4a5.4 5.4 0 007.6 7.6l7.4-7.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span>Attach</span></button>
+          <input type="file" id="cFile" multiple hidden>
+          <button type="button" id="cAnim" class="attBtn" title="Pick an animation from the library for Claude to copy here">&#9654; Animation</button>
+          <div id="cAttList" class="attList"></div>
+          <div id="cAnimChip" class="animChip hidden"></div>
+        </div>
+        <div class="cBottom">
+          <select id="cEvent" title="Which edit this note is about"></select>
+          <div id="cHint" class="cHint"></div>
+        </div>
+        <div id="cTags" class="tags"></div>
+        <div id="cActions" class="cActions hidden">
+          <button type="button" id="cCancel" class="btn ghost">Cancel</button>
+          <button type="submit" class="btn primary">Save note</button>
+        </div>
+      </form>
+
+      <div class="listHead">
+        <div class="filters" id="noteFilters">
+          <button data-f="open" class="on">Open</button><button data-f="done">Done</button><button data-f="all">All</button>
+        </div>
+      </div>
+      <div id="noteList"></div>
+    </div>
+
+    <div id="tab-edits" class="tab hidden">
+      <div class="filters wrap" id="editFilters"></div>
+      <div id="editList"></div>
+    </div>
+
+    <div id="tab-transcript" class="tab hidden">
+      <input id="tSearch" class="search" placeholder="Search the transcript…">
+      <div id="tList"></div>
+    </div>
+    <div id="tab-animations" class="tab hidden">
+      <div class="animHead"><div id="animCats" class="libCats"></div><button id="animAdd" class="btn sm" type="button" title="Add your own animation (a GIF or MP4)">+ Add</button></div>
+      <p class="muted small animHint">Hover to preview. Press <b>+</b> to put an animation on your note, at the spot where the timeline cursor is. Add as many as you like.</p>
+      <div id="animGrid" class="animGrid"></div>
+      <div id="animTray" class="animTray hidden"><div class="muted small">On your note at <b id="trayT">0:00</b></div><div id="trayChips" class="trayChips"></div><button id="trayGo" class="btn sm primary" type="button">Write the note</button></div>
+    </div>
+  </aside>
+</main>
+
+<section id="tl">
+  <div class="tlBar">
+    <span class="tlTitle">Timeline</span>
+    <div id="legend" class="legend"></div>
+    <div class="spacer"></div>
+    <button id="zoomOut" class="icon sm" title="Zoom out (−)">−</button>
+    <button id="zoomFit" class="btn sm ghost" title="Show the whole video">Fit</button>
+    <button id="zoomIn" class="icon sm" title="Zoom in (+)">+</button>
+    <button id="keysBtn" class="btn sm ghost" title="Keyboard shortcuts">Shortcuts</button>
+  </div>
+  <div class="tlBody">
+    <div id="tlLabels"></div>
+    <div id="tlScroll"><div id="tlInner"><div id="ruler"></div><div id="lanes"></div><div id="playhead"></div></div></div>
+  </div>
+</section>
+
+<dialog id="sendDialog">
+  <h3>Send these notes to Claude?</h3>
+  <p class="muted">Claude reads them straight from the app. Just say <b>"apply my review notes"</b> in the chat. They're also on your clipboard if you'd rather paste them.</p>
+  <textarea id="briefText" rows="12" readonly></textarea>
+  <div class="dRow"><button id="sendCancel" class="btn ghost">Cancel</button><button id="sendConfirm" class="btn primary">Send notes</button></div>
+</dialog>
+
+<dialog id="approveDialog">
+  <h3>Approve this edit?</h3>
+  <p id="apWarn" class="warn hidden"></p>
+  <p class="muted">Claude renders the full-quality final only after you approve.</p>
+  <label class="chk" id="batchRow"><input type="checkbox" id="apBatch"> Part of a batch: apply the style from my notes to the other videos and render them without separate reviews</label>
+  <div class="dRow"><button id="apCancel" class="btn ghost">Cancel</button><button id="apConfirm" class="btn primary">Approve &amp; render final</button></div>
+</dialog>
+
+<dialog id="keysDialog">
+  <h3>Shortcuts</h3>
+  <dl class="keys">
+    <dt>Space</dt><dd>Play / pause</dd>
+    <dt>N</dt><dd>Write a note at this moment</dd>
+    <dt>E</dt><dd>End the note's stretch here (after N)</dd>
+    <dt>← →</dt><dd>Back / forward 5 s (Shift 1 s, Alt 30 s)</dd>
+    <dt>, .</dt><dd>Step one frame</dd>
+    <dt>[ ]</dt><dd>Previous / next edit</dd>
+    <dt>J K L</dt><dd>Back 5 s / pause / play</dd>
+    <dt>O</dt><dd>Switch Edit ↔ Original</dd>
+    <dt>− + 0</dt><dd>Zoom timeline out / in / fit</dd>
+    <dt>Enter</dt><dd>Save note (Shift+Enter for a new line)</dd>
+    <dt>Esc</dt><dd>Cancel the note</dd>
+  </dl>
+  <div class="dRow"><button id="keysClose" class="btn primary">Done</button></div>
+</dialog>
+
+<dialog id="attView" class="attView">
+  <div id="attViewBody"></div>
+  <div class="dRow"><a id="attViewOpen" class="btn ghost" target="_blank" rel="noopener">Open full size</a><button id="attViewClose" class="btn primary">Close</button></div>
+</dialog>
+
+<div id="lib" class="libWrap hidden">
+  <div class="libBox">
+    <div class="libHead"><b id="libTitle">Animation library</b><span id="libSub" class="muted small"></span><div class="spacer"></div>
+      <button id="libDone" class="btn sm primary hidden" type="button">Done</button><button id="libAdd" class="btn sm primary" type="button">+ Add animation</button><button id="libClose" class="icon sm" type="button" title="Close (Esc)">&#10005;</button></div>
+    <div id="libCats" class="libCats"></div>
+    <div id="libGrid" class="libGrid"></div>
+    <div id="libDetail" class="libDetail hidden">
+      <div id="libPrev" class="libPrev"></div>
+      <div class="libFields">
+        <label>Category<select id="libCat"></select></label>
+        <label>Name<input id="libName" maxlength="80" placeholder="e.g. Caption pop-in"></label>
+        <label>Short description <span class="muted">(optional)</span><input id="libDesc" maxlength="400" placeholder="What it looks like, in a few words"></label>
+        <label id="libFileRow">GIF <span class="muted">(or MP4)</span><input id="libFile" type="file" accept=".gif,.mp4,image/gif,video/mp4"></label>
+        <label>Code breakdown <span class="muted">(HyperFrames)</span><textarea id="libBreak" rows="9" spellcheck="false" placeholder="Optional. Paste a HyperFrames breakdown of this animation: the code plus timing, easing and values.&#10;Leave it empty and Claude breaks the GIF down from its frames the first time it is used, and saves the result here."></textarea></label>
+        <div id="libMsg" class="fieldErr hidden"></div>
+        <div class="libBtns"><button id="libDel" class="btn ghost" type="button">Delete</button><div class="spacer"></div><button id="libBack" class="btn ghost" type="button">Back</button><button id="libSave" class="btn primary" type="button">Save</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="resH" class="resH" title="Drag to resize the timeline (double-click to reset)"></div>
+<div id="resV" class="resV" title="Drag to resize the notes panel (double-click to reset)"></div>
+<div id="setBox" class="setBox hidden">
+  <b>Preview settings</b>
+  <p class="muted small">Claude reads these itself every time it builds a preview. You never have to type them in a prompt.</p>
+  <label>Preview quality<select id="setEdge"><option value="360">360p (fastest)</option><option value="480">480p</option><option value="540">540p</option><option value="720">720p (recommended)</option><option value="1080">1080p (slow)</option></select></label>
+  <label>Video bitrate (Mbps)<input id="setMbps" type="number" min="1" max="20" step="0.5"></label>
+  <label class="setCheck"><input id="setWake" type="checkbox"><span><b>Wake Claude's chat automatically</b><br><span class="muted small">When you press Send notes or Approve and Claude isn't listening, reopen the chat that made the video and let it carry on, with nobody typing. It can run edits and renders on its own.</span></span></label>
+  <button id="setFolders" class="btn sm hidden" type="button" title="Where your projects are saved, connect earlier or moved projects, connect Claude Code">Folders &amp; Claude connection…</button>
+  <div id="setMsg" class="fieldErr hidden"></div>
+  <div class="libBtns"><span class="muted small">The final render is always full quality, after you approve.</span><div class="spacer"></div><button id="setSave" class="btn primary sm" type="button">Save</button></div>
+</div>
+<div id="dropAll" class="dropAll hidden"><div><b>Drop to attach to your note</b><span>B-roll, pictures, fonts, audio, anything. Tell Claude in the note if it should be used exactly or only as a reference.</span></div></div>
+<div id="toast" class="toast hidden"></div>
+<script src="/v2/v2.js"></script>
+</body>
+</html>

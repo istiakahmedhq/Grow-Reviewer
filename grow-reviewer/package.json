@@ -1,0 +1,55 @@
+{
+  "name": "grow-reviewer",
+  "productName": "Grow Reviewer",
+  "version": "1.0.1",
+  "description": "Grow Reviewer: review video edits, leave timestamped notes, and send them to Claude.",
+  "author": "Grow Motions",
+  "main": "main.js",
+  "private": true,
+  "growReviewer": {
+    "githubRepo": "istiakahmedhq/Grow-Reviewer"
+  },
+  "scripts": {
+    "start": "node scripts/sync-skill.js && electron .",
+    "bump": "node scripts/bump-version.js",
+    "dist": "node scripts/sync-skill.js && electron-builder --mac dmg --universal"
+  },
+  "build": {
+    "appId": "com.growmotions.growreviewer",
+    "productName": "Grow Reviewer",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "updater.js",
+      "skill-install.js",
+      "claude-connect.js",
+      "workspace.js",
+      "preload.js",
+      "setup.html",
+      "logo.png",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "bundle/edit-review",
+        "to": "edit-review"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.video",
+      "icon": "build/icon.icns",
+      "identity": null,
+      "artifactName": "Grow-Reviewer-${version}.${ext}"
+    },
+    "dmg": {
+      "title": "Grow Reviewer ${version}"
+    },
+    "afterPack": "scripts/adhoc-sign.js"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  }
+}

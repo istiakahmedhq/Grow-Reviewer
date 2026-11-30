@@ -1,0 +1,6 @@
+[
+ {"id": "cap-1", "type": "caption", "t0": 0.5, "t1": 2.5, "text": "Test caption"},
+ {"id": "cut-1", "type": "cut", "t0": 3.0, "t1": 3.05, "text": "Jump cut"},
+ {"id": "gfx-1", "type": "graphic", "t0": 3.2, "t1": 5.5, "text": "Test graphic"},
+ {"id": "sfx-1", "type": "sfx", "t0": 3.0, "t1": 3.3, "text": "whoosh"}
+]
