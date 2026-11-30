@@ -73,8 +73,16 @@ td.loc{font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);max-width:230
     <div class="row hidden" id="claudeBtns"><button id="bClaude">Connect Claude Code</button><button id="bClaudeOff" class="ghost">Disconnect</button></div>
   </section>
 
+  <section class="card hidden" id="cTeam">
+    <h2><span class="num">3</span><span>Team animations</span><span class="tag">Optional</span></h2>
+    <p>Choose a shared folder (for example on your NAS) that holds your team's animations. Everyone who chooses the same folder sees the same animations. Grow Reviewer only <b>reads</b> it and never changes what is in it. To add your own animation, press <b>Share with team</b> on it.</p>
+    <div class="path empty" id="teamPath">No team folder chosen</div>
+    <div class="row"><button id="bTeam">Choose Folder…</button><button id="bTeamOff" class="ghost hidden">Stop using it</button></div>
+    <div id="teamMsg" class="msg hidden"></div>
+  </section>
+
   <section class="card hidden" id="cProjects">
-    <h2><span class="num">3</span><span>Your projects</span><span class="tag" id="projTag"></span></h2>
+    <h2><span class="num">4</span><span>Your projects</span><span class="tag" id="projTag"></span></h2>
     <p>Moved a project, or have projects somewhere else? Connect them: they stay where they are and show up here.</p>
     <div class="row"><button id="bConnect">Connect a Folder of Projects…</button></div>
     <div id="connMsg" class="msg hidden"></div>
@@ -97,7 +105,7 @@ td.loc{font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);max-width:230
         legacy: mode !== "settings" ? { path: "/Users/you/edit-review", count: 2 } : null, claude: { found: true, registered: mode === "settings", current: mode === "settings", packaged: true },
         projects: mode === "settings" ? [{ id: "first-test-video", title: "First Test Video (v3)", status: "changes", connected: false, target: "/Volumes/Edit SSD/Grow Reviewer/projects/first-test-video", ok: true }, { id: "reel-12", title: "Reel 12", status: "approved", connected: true, target: "/Volumes/Old Drive/Grow Reviewer/projects/reel-12", ok: false }, { id: "edit-review-demo", title: "Edit Review demo", status: "preview", connected: true, target: "/Users/you/edit-review/projects/edit-review-demo", ok: true }] : [] }),
       choose: async () => ({ base: "/Volumes/Edit SSD", target: "/Volumes/Edit SSD/Grow Reviewer" }), setWorkspace: async () => ({ ok: true }), finish: async () => ({ ok: true }), connectFolder: async () => ({ linked: ["a"], relinked: [], already: [], clash: [] }),
-      relink: async () => ({ ok: true }), connectClaude: async () => ({ ok: true, claude: { found: true, registered: true, current: true } }), disconnectClaude: async () => ({ ok: true }), reveal: () => {}, tryAgain: async () => ({ ok: false }), quit: () => {} };
+      relink: async () => ({ ok: true }), globalState: async () => ({ folder: mode === "settings" ? "/Volumes/Team NAS/Animations" : "", reachable: true, writable: true, count: 7, cats: { "motion-graphics": 3, typography: 2, "b-roll": 1, "on-screen": 1 } }), setGlobal: async () => ({ folder: "/Volumes/Team NAS/Animations", reachable: true, writable: true, count: 0, cats: {} }), connectClaude: async () => ({ ok: true, claude: { found: true, registered: true, current: true } }), disconnectClaude: async () => ({ ok: true }), reveal: () => {}, tryAgain: async () => ({ ok: false }), quit: () => {} };
   }
   if (!gr) { document.body.innerHTML = "<p style='padding:30px'>Open this from Grow Reviewer.</p>"; return; }
   const first = () => S.mode !== "settings";
@@ -137,8 +145,17 @@ td.loc{font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);max-width:230
     $("#hint").textContent = first() ? (picked || S.missing ? "" : "Choose a folder first: Grow Reviewer needs somewhere to save your projects.") : "";
     $("#bGo").classList.toggle("primary", true);
   }
-  function paint() { paintTop(); paintFolder(); paintClaude(); paintProjects(); }
-  async function refresh() { S = await gr.state(); if (first() && picked == null) picked = null; paint(); }
+  const CATL = { "motion-graphics": "Motion graphics", typography: "Text & typography", "b-roll": "B-roll", "on-screen": "On-screen animation", none: "No category" };
+  function paintTeam() {
+    show($("#cTeam"), !first()); if (first()) return; const t = S.team, el = $("#teamMsg");
+    $("#teamPath").textContent = t && t.folder ? t.folder : "No team folder chosen"; $("#teamPath").classList.toggle("empty", !(t && t.folder)); show($("#bTeamOff"), !!(t && t.folder)); $("#bTeam").textContent = t && t.folder ? "Choose a Different Folder…" : "Choose Folder…";
+    if (!t || !t.folder) return note(el, "Not set. Choose a folder and Grow Reviewer will look inside it for your team's animations. An empty folder is fine: animations you share will be saved there.", "");
+    if (t.reachable === false) return note(el, (t.error || "Can't reach that folder right now.") + (t.count ? ` (${t.count} animation${t.count === 1 ? "" : "s"} saved from last time)` : ""), "warn");
+    const cats = Object.entries(t.cats || {}).map(([k, n]) => `${CATL[k] || k} ${n}`).join(" · ");
+    note(el, (t.count ? `Found ${t.count} animation${t.count === 1 ? "" : "s"}: ${cats}.` : "No animations in this folder yet. Animations you share with the team will be saved here.") + (t.writable ? "" : " It is read-only for you: you can use these animations but not add new ones."), t.count ? "ok" : "");
+  }
+  function paint() { paintTop(); paintFolder(); paintClaude(); paintTeam(); paintProjects(); }
+  async function refresh() { S = await gr.state(); if (!first()) { try { S.team = await gr.globalState(); } catch { S.team = null; } } paint(); }
 
   $("#bChoose").onclick = async () => {
     const r = await gr.choose("workspace"); if (!r) return;
@@ -161,6 +178,8 @@ td.loc{font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);max-width:230
     if (r.error) note($("#connMsg"), r.error, "bad"); else { const n = r.linked.length + r.relinked.length; note($("#connMsg"), n ? `Connected ${n} project${n === 1 ? "" : "s"}${r.relinked.length ? ` (${r.relinked.length} found at their new place)` : ""}.` : r.already.length ? "Those projects are already connected." : "No projects found in that folder.", n || r.already.length ? "ok" : "warn"); }
     await refresh();
   };
+  $("#bTeam").onclick = async () => { const f = await gr.choose("global"); if (!f) return; $("#bTeam").disabled = true; note($("#teamMsg"), "Looking inside the folder…", ""); const r = await gr.setGlobal(f); $("#bTeam").disabled = false; if (r && r.error) note($("#teamMsg"), r.error, "bad"); else await refresh(); };
+  $("#bTeamOff").onclick = async () => { await gr.setGlobal(""); await refresh(); };
   $("#bClaude").onclick = async () => { $("#bClaude").disabled = true; const r = await gr.connectClaude(); $("#bClaude").disabled = false; S.claude = r.claude || S.claude; if (!r.ok) note($("#claudeState"), r.error || "Couldn't connect.", "bad"); else paintClaude(); };
   $("#bClaudeOff").onclick = async () => { await gr.disconnectClaude(); await refresh(); };
   $("#bQuit").onclick = () => gr.quit();

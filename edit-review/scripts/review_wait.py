@@ -86,7 +86,7 @@ SAFE = re.compile(r"[A-Za-z0-9_-]+")
 def preset_info(pid, home):
     """The animation preset a note points at: {name, dir, breakdown (path), preview (path), has} or None. Starter presets ship in <skill>/presets, the ones people add live in <home>/presets."""
     if not (isinstance(pid, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,60}", pid)): return None
-    for base in (os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "presets"), os.path.join(home, "presets")):
+    for base in (os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "presets"), os.path.join(home, "presets-global"), os.path.join(home, "presets")):
         d = os.path.join(base, pid)
         if os.path.isfile(os.path.join(d, "preset.json")):
             pv = next((os.path.join(d, "preview" + e) for e in (".gif", ".mp4") if os.path.isfile(os.path.join(d, "preview" + e))), None)

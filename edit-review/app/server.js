@@ -120,7 +120,7 @@ function logEvent(id, text) {
 }
 
 // ---------- MCP: Claude Code talks to this app (JSON-RPC over HTTP at POST /mcp; scripts/mcp-bridge.js is the stdio side Claude Code starts) ----------
-const MCP_VERSION = "1.0.1";
+const MCP_VERSION = process.env.GROW_REVIEWER_VERSION || "dev";   // the app passes its own version
 const MCP_TOOLS = [
   { name: "projects", description: "List every video project in the Grow Reviewer workspace: id, title, status, open notes, and which Claude chat owns it. Call this first when the creator mentions a video, so you continue an existing project instead of starting a new one.", inputSchema: { type: "object", properties: {} } },
   { name: "project", description: "Everything about one video project: its PROJECT.md history (versions, every round of notes and what was done) plus the open notes with attachment and animation-preset paths. Read this when you come back to a video, in any chat.", inputSchema: { type: "object", properties: { id: { type: "string", description: "project id" } }, required: ["id"] } },
@@ -155,7 +155,7 @@ async function mcpTool(name, a) {
     if (name === "preview_settings") return txt(specText());
     if (name === "animations") {
       const L = presetList().filter(x => !a.category || x.category === a.category);
-      return txt(L.length ? L.map(x => { let hb = false; try { hb = !!fs.readFileSync(x.breakdownFile, "utf8").trim(); } catch {} return `- ${x.id}: "${x.name}" | ${catLabel(x.category) || "no category"}${x.description ? " | " + x.description : ""}\n    breakdown: ${hb ? x.breakdownFile : "NONE YET (break the preview down and save it to " + x.breakdownFile + ")"}\n    preview: ${path.join(x.dir, x.media)}`; }).join("\n") : "No animations in the library" + (a.category ? " for that category" : "") + " yet.");
+      return txt(L.length ? L.map(x => { let hb = false; try { hb = !!fs.readFileSync(x.breakdownFile, "utf8").trim(); } catch {} return `- ${x.id}: "${x.name}" | ${catLabel(x.category) || "no category"} | ${x.source === "team" ? "team" : x.source === "builtin" ? "starter" : "mine"}${x.description ? " | " + x.description : ""}\n    breakdown: ${hb ? x.breakdownFile : "NONE YET (break the preview down and save it to " + x.breakdownFile + ")"}\n    preview: ${path.join(x.dir, x.media)}`; }).join("\n") : "No animations in the library" + (a.category ? " for that category" : "") + " yet.");
     }
     if (name === "log") { const id = pid(); logEvent(id, "Claude: " + need("entry")); return txt("Saved to " + path.join(PROJ, id, "project-log.md")); }
     if (name === "reply") { const id = pid(), r = await runPy("register_review.py", ["--id", id, "--reply", need("note"), need("text"), ...(a.status ? ["--status", String(a.status)] : [])]); return txt(r.out || "ok", r.code !== 0); }
@@ -187,12 +187,13 @@ async function mcpHandle(msg) {
 }
 
 // ---------- settings: how Claude must make previews (read by Claude with scripts/review_spec.py; set in the app) ----------
-const SETTINGS_DEF = { previewShortEdge: 720, previewMbps: 3, autoWake: false }, SHORT_EDGES = [360, 480, 540, 720, 1080];
+const SETTINGS_DEF = { previewShortEdge: 720, previewMbps: 3, autoWake: false, globalFolder: "" }, SHORT_EDGES = [360, 480, 540, 720, 1080];
 function settings() {
   const s = obj(readJSON(path.join(HOME, "settings.json"), {})), out = { ...SETTINGS_DEF };
   if (SHORT_EDGES.includes(+s.previewShortEdge)) out.previewShortEdge = +s.previewShortEdge;
   if (+s.previewMbps >= 1 && +s.previewMbps <= 20) out.previewMbps = Math.round(+s.previewMbps * 10) / 10;
   out.autoWake = s.autoWake === true;
+  out.globalFolder = typeof s.globalFolder === "string" && path.isAbsolute(s.globalFolder) ? s.globalFolder : "";
   if (typeof s.wakeTools === "string" && s.wakeTools.trim()) out.wakeTools = s.wakeTools.trim().slice(0, 600);   // advanced: edit settings.json
   return out;
 }
@@ -244,10 +245,79 @@ function wakeChat(thread, project, action) {
   cp.on("error", e => { clearTimeout(kill); WAKE.delete(thread); log("wake", e.message); });
   return { started: true };
 }
+
+// ---------- the TEAM library: a folder the creator points at (a NAS folder or any folder) ----------
+// The app only READS that folder (it never edits what is in it) and keeps a local copy in <workspace>/presets-global, so the animations still work when the
+// NAS is off and Claude can always read their code. The one thing it writes there is "Share with team": a new animation copied in under <category>/<id>/.
+const TEAM_CACHE = () => path.join(HOME, "presets-global");
+const globalState = { folder: "", reachable: null, writable: false, count: 0, cats: {}, error: "", syncedAt: 0 };
+const globalFolder = () => { const g = settings().globalFolder; return typeof g === "string" && g && path.isAbsolute(g) ? g : ""; };
+const isPresetDir = d => { try { return fs.existsSync(path.join(d, "preset.json")) && [".gif", ".mp4"].some(e => fs.existsSync(path.join(d, "preview" + e))); } catch { return false; } };
+function scanTeam(root) {   // every animation folder inside the team folder (category sub-folders or flat, up to 3 levels deep)
+  const out = [], used = new Set();
+  const walk = (d, depth, parent) => {
+    let ents = []; try { ents = fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)); } catch { return; }
+    for (const e of ents) {
+      if (!e.isDirectory() && !e.isSymbolicLink()) continue; if (e.name.startsWith(".")) continue; const p = path.join(d, e.name);
+      if (isPresetDir(p)) {
+        let id = e.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "animation", base = id, i = 2; while (used.has(id)) id = base + "-" + i++; used.add(id);
+        const meta = obj(readJSON(path.join(p, "preset.json"), {})); out.push({ id, dir: p, category: catId(meta.category) || catId(parent) });
+      } else if (depth < 3) walk(p, depth + 1, e.name);
+    }
+  };
+  walk(root, 1, ""); return out;
+}
+const fileSig = f => { try { const s = fs.statSync(f); return s.size + ":" + Math.floor(s.mtimeMs); } catch { return "-"; } };
+let syncing = null;
+function syncGlobal() {
+  if (syncing) return syncing;
+  syncing = (async () => {
+    const st = globalState, dir = globalFolder(), cache = TEAM_CACHE(); st.folder = dir; st.syncedAt = Date.now(); st.error = "";
+    if (!dir) { try { fs.rmSync(cache, { recursive: true, force: true }); } catch {} Object.assign(st, { reachable: null, writable: false, count: 0, cats: {} }); return st; }
+    let ok = false; try { ok = fs.statSync(dir).isDirectory(); fs.readdirSync(dir); } catch {}
+    if (!ok) { st.reachable = false; st.error = "Can't reach that folder right now (is the NAS connected?). Showing the last copy."; try { st.count = fs.readdirSync(cache).length; } catch { st.count = 0; } return st; }
+    st.reachable = true; try { fs.accessSync(dir, fs.constants.W_OK); st.writable = true; } catch { st.writable = false; }
+    const found = scanTeam(dir), keep = new Set(); st.cats = {}; fs.mkdirSync(cache, { recursive: true });
+    for (const f of found) {
+      keep.add(f.id); st.cats[f.category || "none"] = (st.cats[f.category || "none"] || 0) + 1;
+      const dest = path.join(cache, f.id), media = [".gif", ".mp4"].map(e => "preview" + e).find(n => fs.existsSync(path.join(f.dir, n)));
+      const sig = ["preset.json", media, "breakdown.md"].map(n => fileSig(path.join(f.dir, n))).join("|"); let old = ""; try { old = fs.readFileSync(path.join(dest, ".team-sig"), "utf8"); } catch {}
+      if (old === sig) continue;
+      try {
+        fs.mkdirSync(dest, { recursive: true });
+        for (const n of ["preset.json", media, "breakdown.md"]) if (fs.existsSync(path.join(f.dir, n))) await fs.promises.copyFile(path.join(f.dir, n), path.join(dest, n));   // a breakdown Claude wrote into the copy stays if the team folder has none
+        for (const e of [".gif", ".mp4"]) if ("preview" + e !== media) fs.rmSync(path.join(dest, "preview" + e), { force: true });
+        { const mp = path.join(dest, "preset.json"), meta = obj(readJSON(mp, {})); if (f.category && catId(meta.category) !== f.category) { meta.category = f.category; fs.writeFileSync(mp, JSON.stringify(meta, null, 1)); } }   // the category can come from the sub-folder it sits in
+        fs.writeFileSync(path.join(dest, ".team-sig"), sig);
+      } catch (e) { log("team sync", f.id, e.message); }
+    }
+    try { for (const d of fs.readdirSync(cache)) if (!keep.has(d)) fs.rmSync(path.join(cache, d), { recursive: true, force: true }); } catch {}   // only our own copy is ever removed
+    st.count = found.length; return st;
+  })().finally(() => { syncing = null; });
+  return syncing;
+}
+async function shareToTeam(id) {
+  const x = presetFind(id); if (!x) return { code: 404, error: "not found" };
+  if (x.source !== "mine") return { code: 400, error: x.source === "team" ? "That one is already a team animation." : "Only your own animations can be shared." };
+  const dir = globalFolder(); if (!dir) return { code: 400, error: "No team folder is set. Choose one in Settings first." };
+  await syncGlobal(); if (!globalState.reachable) return { code: 503, error: "The team folder isn't reachable right now." };
+  if (!globalState.writable) return { code: 403, error: "The team folder is read-only for you, so you can use its animations but not add new ones." };
+  if (!x.category) return { code: 400, error: "Choose a category for this animation first (open it and pick one), then share." };
+  if (scanTeam(dir).some(f => f.id === id)) return { code: 409, error: "An animation with that name is already in the team folder." };
+  const dest = path.join(dir, x.category, id);
+  try {
+    fs.mkdirSync(dest, { recursive: true });
+    const meta = obj(readJSON(path.join(x.dir, "preset.json"), {})); delete meta.sharedAt; fs.writeFileSync(path.join(dest, "preset.json"), JSON.stringify({ name: meta.name || x.name, description: meta.description || "", category: x.category, created: meta.created || new Date().toISOString() }, null, 1));
+    fs.copyFileSync(path.join(x.dir, x.media), path.join(dest, x.media)); if (fs.existsSync(x.breakdownFile)) fs.copyFileSync(x.breakdownFile, path.join(dest, "breakdown.md"));
+    fs.writeFileSync(path.join(x.dir, "preset.json"), JSON.stringify({ ...meta, sharedAt: new Date().toISOString() }, null, 1));
+  } catch (e) { try { fs.rmSync(dest, { recursive: true, force: true }); } catch {} return { code: 500, error: "Couldn't copy it there: " + (e.code || e.message) }; }
+  await syncGlobal(); return { code: 200, ok: true, id, category: x.category };
+}
+
 // ---------- animation presets: the reference library ----------
 // A preset is a folder: preset.json {name, description}, preview.gif (or preview.mp4), breakdown.md (the code breakdown Claude copies from).
 // Starter presets ship with the skill (<skill>/presets, replaced on update); the ones people add live in ~/edit-review/presets (kept on update).
-const PRESETS = [{ dir: path.join(__dirname, "..", "presets"), builtin: true }, { dir: path.join(HOME, "presets"), builtin: false }];
+const PRESET_ROOTS = () => [{ dir: path.join(__dirname, "..", "presets"), builtin: true, source: "builtin" }, { dir: TEAM_CACHE(), builtin: true, source: "team" }, { dir: path.join(HOME, "presets"), builtin: false, source: "mine" }];
 const PRESET_MEDIA = { ".gif": "image/gif", ".mp4": "video/mp4" }, MAX_PRESET = 40 * 1024 * 1024;
 // the four kinds of animation in the library
 const PRESET_CATS = [{ id: "motion-graphics", label: "Motion graphics" }, { id: "typography", label: "Text & typography" }, { id: "b-roll", label: "B-roll (and how it appears)" }, { id: "on-screen", label: "On-screen animation" }];
@@ -255,19 +325,19 @@ const catId = c => PRESET_CATS.some(x => x.id === c) ? c : "", catLabel = c => (
 const presetId = s => typeof s === "string" && /^[a-z0-9][a-z0-9-]{0,60}$/.test(s) ? s : null;
 function presetFind(id) {
   if (!presetId(id)) return null;
-  for (const r of PRESETS) {
+  for (const r of PRESET_ROOTS()) {
     const d = path.join(r.dir, id); if (!fs.existsSync(path.join(d, "preset.json"))) continue;
     const meta = obj(readJSON(path.join(d, "preset.json"), {})), media = [".gif", ".mp4"].map(e => "preview" + e).find(f => fs.existsSync(path.join(d, f)));
-    if (media) return { id, dir: d, builtin: r.builtin, name: String(meta.name || id).slice(0, 80), description: String(meta.description || "").slice(0, 400), category: catId(meta.category), media, kind: media.endsWith(".mp4") ? "mp4" : "gif", breakdownFile: path.join(d, "breakdown.md") };
+    if (media) return { id, dir: d, builtin: r.builtin, source: r.source, name: String(meta.name || id).slice(0, 80), description: String(meta.description || "").slice(0, 400), category: catId(meta.category), media, kind: media.endsWith(".mp4") ? "mp4" : "gif", breakdownFile: path.join(d, "breakdown.md") };
   }
   return null;
 }
 function presetList() {
   const seen = new Set(), out = [];
-  for (const r of PRESETS) { let ds = []; try { ds = fs.readdirSync(r.dir).sort(); } catch {} for (const id of ds) { if (seen.has(id)) continue; const x = presetFind(id); if (x) { seen.add(id); out.push(x); } } }
+  for (const r of PRESET_ROOTS()) { let ds = []; try { ds = fs.readdirSync(r.dir).sort(); } catch {} for (const id of ds) { if (seen.has(id)) continue; const x = presetFind(id); if (x) { seen.add(id); out.push(x); } } }
   return out;
 }
-function presetPub(x) { let b = ""; try { b = fs.readFileSync(x.breakdownFile, "utf8"); } catch {} return { id: x.id, name: x.name, description: x.description, category: x.category, categoryLabel: catLabel(x.category), kind: x.kind, builtin: x.builtin, hasBreakdown: !!b.trim(), breakdown: b }; }
+function presetPub(x) { let b = ""; try { b = fs.readFileSync(x.breakdownFile, "utf8"); } catch {} return { id: x.id, name: x.name, description: x.description, category: x.category, categoryLabel: catLabel(x.category), kind: x.kind, builtin: x.builtin, source: x.source, shared: !!(x.source === "mine" && obj(readJSON(path.join(x.dir, "preset.json"), {})).sharedAt), hasBreakdown: !!b.trim(), breakdown: b }; }
 const jline = o => JSON.stringify(o).replace(/[\u2028\u2029\u0085]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));   // one line, whatever the text holds
 const MAX_BODY = 8 * 1024 * 1024;
 const readBody = (req, done) => { const parts = []; let n = 0, over = false;
@@ -468,9 +538,12 @@ async function handle(req, res) {
   if (p === "/api/settings" && req.method === "GET") return send(res, 200, settings());
   if (p === "/api/settings" && req.method === "PUT") return readBody(req, (err, b) => {
     if (err) return send(res, 413, { error: "That's too big." });
-    try { const o = JSON.parse(b), cur = settings(), nx = { previewShortEdge: SHORT_EDGES.includes(+o.previewShortEdge) ? +o.previewShortEdge : cur.previewShortEdge, previewMbps: +o.previewMbps >= 1 && +o.previewMbps <= 20 ? Math.round(+o.previewMbps * 10) / 10 : cur.previewMbps, autoWake: typeof o.autoWake === "boolean" ? o.autoWake : cur.autoWake, ...(cur.wakeTools ? { wakeTools: cur.wakeTools } : {}) };
-      fs.mkdirSync(HOME, { recursive: true }); fs.writeFileSync(path.join(HOME, "settings.json"), JSON.stringify(nx, null, 1)); send(res, 200, nx); } catch (e) { send(res, 400, { error: "That didn't save." }); }
+    try { const o = JSON.parse(b), cur = settings(), nx = { previewShortEdge: SHORT_EDGES.includes(+o.previewShortEdge) ? +o.previewShortEdge : cur.previewShortEdge, previewMbps: +o.previewMbps >= 1 && +o.previewMbps <= 20 ? Math.round(+o.previewMbps * 10) / 10 : cur.previewMbps, autoWake: typeof o.autoWake === "boolean" ? o.autoWake : cur.autoWake, globalFolder: typeof o.globalFolder === "string" ? (o.globalFolder === "" ? "" : path.isAbsolute(o.globalFolder) && fs.existsSync(o.globalFolder) ? o.globalFolder : cur.globalFolder) : cur.globalFolder, ...(cur.wakeTools ? { wakeTools: cur.wakeTools } : {}) };
+      fs.mkdirSync(HOME, { recursive: true }); fs.writeFileSync(path.join(HOME, "settings.json"), JSON.stringify(nx, null, 1)); syncGlobal().catch(() => {}); send(res, 200, nx); } catch (e) { send(res, 400, { error: "That didn't save." }); }
   });
+  if (p === "/api/global" && req.method === "GET") { if (u.searchParams.get("sync")) await syncGlobal(); return send(res, 200, { ...globalState, configured: !!globalFolder() }); }
+  if (p === "/api/global/sync" && req.method === "POST") { req.resume(); await syncGlobal(); return send(res, 200, { ...globalState, configured: !!globalFolder() }); }
+  if ((m = p.match(/^\/api\/presets\/([a-z0-9-]+)\/share$/)) && req.method === "POST") { req.resume(); const r = await shareToTeam(m[1]); return send(res, r.code, r.ok ? r : { error: r.error }); }
   if (p === "/api/presets/categories" && req.method === "GET") return send(res, 200, PRESET_CATS);
   if (p === "/api/presets" && req.method === "GET") return send(res, 200, presetList().map(presetPub));
   if ((m = p.match(/^\/api\/presets\/([a-z0-9-]+)\/media$/))) { const x = presetFind(m[1]); if (!x) return send(res, 404, { error: "not found" }); return stream(req, res, path.join(x.dir, x.media), PRESET_MEDIA[path.extname(x.media)]); }
@@ -480,8 +553,8 @@ async function handle(req, res) {
     if (!PRESET_MEDIA[ext]) { req.resume(); return send(res, 415, { error: "Add a GIF (or an MP4)." }); }
     if (+req.headers["content-length"] > MAX_PRESET) { req.resume(); return send(res, 413, { error: "That file is over 40 MB." }); }
     const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50) || "animation"; let id = base, i = 2;
-    while (presetFind(id) || fs.existsSync(path.join(PRESETS[1].dir, id))) id = base + "-" + i++;
-    const dir = path.join(PRESETS[1].dir, id), dest = path.join(dir, "preview" + ext), tmp = dest + ".part";
+    while (presetFind(id) || fs.existsSync(path.join(PRESET_ROOTS()[2].dir, id))) id = base + "-" + i++;
+    const dir = path.join(PRESET_ROOTS()[2].dir, id), dest = path.join(dir, "preview" + ext), tmp = dest + ".part";
     fs.mkdirSync(dir, { recursive: true }); const ws = fs.createWriteStream(tmp); let n = 0, over = false;
     const drop = () => fs.rm(dir, { recursive: true, force: true }, () => {});
     req.on("data", c => { n += c.length; if (n > MAX_PRESET && !over) { over = true; req.unpipe(ws); ws.destroy(); drop(); send(res, 413, { error: "That file is over 40 MB." }); req.resume(); } });
@@ -495,7 +568,7 @@ async function handle(req, res) {
   }
   if ((m = p.match(/^\/api\/presets\/([a-z0-9-]+)$/)) && (req.method === "PUT" || req.method === "DELETE")) {
     const x = presetFind(m[1]); if (!x) { req.resume(); return send(res, 404, { error: "not found" }); }
-    if (x.builtin) { req.resume(); return send(res, 403, { error: "That one ships with Edit Review: add your own copy instead." }); }
+    if (x.builtin) { req.resume(); return send(res, 403, { error: x.source === "team" ? "That is a team animation: it is read-only here. Only the owner of the team folder changes it." : "That one ships with Edit Review: add your own copy instead." }); }
     if (req.method === "DELETE") { req.resume(); fs.rmSync(x.dir, { recursive: true, force: true }); return send(res, 200, { ok: true }); }
     return readBody(req, (err, b) => {
       if (err) return send(res, 413, { error: "That's too big." });
@@ -526,4 +599,4 @@ const server = http.createServer((req, res) => {
   handle(req, res).catch(e => { log(req.method, req.url, e && e.stack || e); send(res, 500, { error: String(e && e.message || e) }); });
 });
 server.on("error", e => { log("server:", e.message); process.exit(1); });   // e.g. the port is taken: stop, don't linger
-server.listen(PORT, "127.0.0.1", () => console.log(`Review app: http://localhost:${PORT}  (projects in ${PROJ})`));
+server.listen(PORT, "127.0.0.1", () => { console.log(`Review app: http://localhost:${PORT}  (projects in ${PROJ})`); syncGlobal().catch(e => log("team sync", e.message)); setInterval(() => syncGlobal().catch(() => {}), 5 * 60 * 1000).unref(); });

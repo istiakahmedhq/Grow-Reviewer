@@ -300,6 +300,10 @@ body.resizing{user-select:none;-webkit-user-select:none} body.resizing *{cursor:
 .animChip .achip button{border:0;background:transparent;color:var(--muted);cursor:pointer;padding:0 2px;font-size:14px}
 .nAnims{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px} .nAnims .nAnim{margin-top:0}
 .libTile.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.animSrc{padding:8px 0 0!important} .animBanner{margin:10px 0 0;padding:8px 10px;border-radius:9px;border:1px solid var(--line2);background:var(--raised);font-size:12.5px;line-height:1.4;color:var(--muted)}
+.animBanner.warn{border-color:rgba(245,184,75,.5);color:var(--warn)} .animBanner button{margin-left:6px}
+.at .src{position:absolute;top:6px;left:6px;z-index:2;font-size:10px;font-weight:700;padding:1px 7px;border-radius:99px;background:rgba(11,14,19,.8);color:var(--accent);border:1px solid rgba(61,220,132,.5);backdrop-filter:blur(4px);pointer-events:none}
+.at .src.shared{color:var(--muted);border-color:var(--line2)}
 /* compare: two versions side by side (off until Compare is pressed) */
 #stageWrap.cmp{gap:12px}
 .stage2{position:relative;background:#000;border-radius:12px;overflow:hidden;max-width:100%;max-height:100%;box-shadow:0 0 0 1px var(--line)}

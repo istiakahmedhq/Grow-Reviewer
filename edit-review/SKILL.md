@@ -26,6 +26,8 @@ When the `grow-reviewer` MCP is connected you have these tools (named `mcp__grow
   to take over a video made in another chat). New video: pick a NEW id.
 - **Putting a preview up:** `register` with absolute paths and `chat_id` = the output of `echo $CLAUDE_CODE_SESSION_ID`; then start
   `review_wait.py` in the background (below). Read the preview quality with `preview_settings`; never ask the creator.
+- **Team animations:** the creator can point the app at a shared team folder; its animations show in `animations` marked "team" (Claude reads their local copy and
+  breakdown like any other). Never write into the team folder yourself: sharing is the creator's button.
 - **Animations (several per note):** a note can carry SEVERAL animation presets, put there with the + in the Animations tab at the spot the timeline cursor was;
   apply each one at the note's time/section (if the note's words say which goes where, follow them). The creator's library is sorted into four categories (motion graphics, text & typography, B-roll and how it appears, on-screen animation).
   When they ask for a kind of animation, or a note names a preset, call `animations` (optionally with a category), read the breakdown and recreate that motion exactly.

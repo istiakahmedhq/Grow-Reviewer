@@ -141,6 +141,8 @@
     </div>
     <div id="tab-animations" class="tab hidden">
       <div class="animHead"><div id="animCats" class="libCats"></div><button id="animAdd" class="btn sm" type="button" title="Add your own animation (a GIF or MP4)">+ Add</button></div>
+      <div id="animSrc" class="libCats animSrc hidden"></div>
+      <div id="animBanner" class="animBanner hidden"></div>
       <p class="muted small animHint">Hover to preview. Press <b>+</b> to put an animation on your note, at the spot where the timeline cursor is. Add as many as you like.</p>
       <div id="animGrid" class="animGrid"></div>
       <div id="animTray" class="animTray hidden"><div class="muted small">On your note at <b id="trayT">0:00</b></div><div id="trayChips" class="trayChips"></div><button id="trayGo" class="btn sm primary" type="button">Write the note</button></div>
@@ -217,7 +219,7 @@
         <label id="libFileRow">GIF <span class="muted">(or MP4)</span><input id="libFile" type="file" accept=".gif,.mp4,image/gif,video/mp4"></label>
         <label>Code breakdown <span class="muted">(HyperFrames)</span><textarea id="libBreak" rows="9" spellcheck="false" placeholder="Optional. Paste a HyperFrames breakdown of this animation: the code plus timing, easing and values.&#10;Leave it empty and Claude breaks the GIF down from its frames the first time it is used, and saves the result here."></textarea></label>
         <div id="libMsg" class="fieldErr hidden"></div>
-        <div class="libBtns"><button id="libDel" class="btn ghost" type="button">Delete</button><div class="spacer"></div><button id="libBack" class="btn ghost" type="button">Back</button><button id="libSave" class="btn primary" type="button">Save</button></div>
+        <div class="libBtns"><button id="libDel" class="btn ghost" type="button">Delete</button><button id="libShare" class="btn hidden" type="button" title="Copy this animation into your team folder so everyone can use it">Share with team</button><div class="spacer"></div><button id="libBack" class="btn ghost" type="button">Back</button><button id="libSave" class="btn primary" type="button">Save</button></div>
       </div>
     </div>
   </div>

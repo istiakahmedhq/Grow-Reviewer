@@ -44,3 +44,9 @@ Claude's editing tools are separate from the app: `ffmpeg` and `python3` (the ap
 - **Claude Code:** the app asks once ("Connect Grow Reviewer to Claude Code?") and runs `claude mcp add --scope user grow-reviewer ...`. Claude Code then
   starts `~/.claude/skills/edit-review/scripts/mcp-bridge.js` (run by the app's own runtime, no Node needed), which opens the app if it isn't running.
   Tools: projects, project, notes, reply, log, preview_settings, register. Remove with `claude mcp remove grow-reviewer`.
+
+## Team animations (shared library)
+Settings > Team animations: a folder anyone can point at (a NAS folder, or any folder). The app only READS it (copying what it finds into `<workspace>/presets-global`, so
+animations still work when the NAS is off, and Claude can always read their code) and re-checks it every 5 minutes and whenever the Animations tab opens. It finds
+animations in category sub-folders (`<category>/<id>/preset.json + preview.gif|mp4 [+ breakdown.md]`) or flat. **Share with team** copies one personal animation into
+`<team folder>/<category>/<id>/` (never overwrites, refuses when the folder is read-only). Who can add is decided by the folder's own permissions on the NAS.

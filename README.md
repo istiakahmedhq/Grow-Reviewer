@@ -16,6 +16,7 @@ Claude's editing tools are separate: `ffmpeg` and `python3` (`brew install ffmpe
 - **Review screen:** timeline, timestamped notes, pen drawings, transcript, compare two versions side by side, drag-to-resize panels.
 - **One folder per video:** `<your folder>/projects/<video-id>/` holds every version, the original, attachments, drawings, `PROJECT.md` and `project-log.md`. Move or reconnect folders any time (Settings).
 - **Animation library:** GIF/MP4 references in four categories, each with a code breakdown Claude copies exactly. Press **+** on an animation to put it on a note at the timeline cursor.
+- **Team animations:** in Settings, choose a shared folder (for example on your NAS). Everyone who chooses it sees the same animations, marked **Team**. The app only reads that folder; **Share with team** adds one of your own animations to it. Your own animations stay personal.
 - **Attach anything:** drop B-roll, pictures, fonts, audio or PDFs on a note, and mark each as "use exactly" or "reference".
 - **Claude Code connection:** the app registers itself as the `grow-reviewer` MCP server (tools: `projects`, `project`, `notes`, `reply`, `log`, `preview_settings`, `animations`, `register`). Each Claude chat owns its own videos, so notes never land in the wrong chat. Optional auto-wake reopens a chat when you press Send.
 - **Updates:** the app checks this repo's releases and installs a newer version in one click.

@@ -31,6 +31,11 @@ async function claudeState() {
   const st = await cc.status(bin, process.execPath, bridgePath()); return { found: true, packaged: canConnectClaude(), ...st };
 }
 let setupWin = null, setupCtx = null, setupResolve = null;
+const localApi = (method, p, body) => new Promise(res => {   // the review server on this Mac (no browser, so no page origin)
+  const data = body ? JSON.stringify(body) : null;
+  const r = http.request({ host: "127.0.0.1", port: PORT, path: p, method, timeout: 25000, headers: data ? { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(data) } : {} }, x => { let s = ""; x.on("data", c => s += c); x.on("end", () => { try { res(JSON.parse(s)); } catch { res(null); } }); });
+  r.on("error", () => res(null)); r.on("timeout", () => { r.destroy(); res(null); }); if (data) r.write(data); r.end();
+});
 const fromSetup = e => { try { return !!setupWin && e.sender === setupWin.webContents; } catch { return false; } };
 function openSetup(mode, ctx = {}) {   // mode "first": required (closing it quits) | "settings": from the menu
   if (setupWin) { setupWin.show(); setupWin.focus(); return setupCtx.promise; }
@@ -55,7 +60,7 @@ ipcMain.handle("gr:state", async e => {
 });
 ipcMain.handle("gr:choose", async (e, kind) => {
   if (!fromSetup(e)) return null;
-  const r = await dialog.showOpenDialog(setupWin, { title: kind === "workspace" ? "Choose a folder for your Grow Reviewer projects" : kind === "project" ? "Choose the project's folder" : "Choose a folder that has your projects",
+  const r = await dialog.showOpenDialog(setupWin, { title: kind === "global" ? "Choose your team animations folder" : kind === "workspace" ? "Choose a folder for your Grow Reviewer projects" : kind === "project" ? "Choose the project's folder" : "Choose a folder that has your projects",
     message: kind === "workspace" ? "Grow Reviewer will make a \"Grow Reviewer\" folder inside the one you choose." : undefined, buttonLabel: "Choose", properties: ["openDirectory", "createDirectory"] });
   if (r.canceled || !r.filePaths[0]) return null; const base = r.filePaths[0];
   return kind === "workspace" ? { base, target: targetFor(base) } : base;
@@ -80,6 +85,12 @@ ipcMain.handle("gr:setWorkspace", async (e, o = {}) => {   // Settings: use anot
     else if (o.old !== "none") wsx.connect(nw, wsx.scan(old));
   } catch (err) { return { ok: false, error: `That didn't work: ${err.message}` }; } finally { if (setupWin) setupWin.setProgressBar(-1); }
   writePointer(nw); HOME = nw; await restartServer(); return { ok: true };
+});
+ipcMain.handle("gr:globalState", async e => fromSetup(e) ? await localApi("GET", "/api/global?sync=1") : null);
+ipcMain.handle("gr:setGlobal", async (e, p) => {   // the team animations folder: a path, or "" to stop using one
+  if (!fromSetup(e)) return null; if (p !== "" && (typeof p !== "string" || !path.isAbsolute(p) || !fs.existsSync(p))) return { error: "That folder isn't available right now." };
+  const r = await localApi("PUT", "/api/settings", { globalFolder: p }); if (!r) return { error: "The review server didn't answer." };
+  return await localApi("GET", "/api/global?sync=1");
 });
 ipcMain.handle("gr:connectFolder", async (e, p) => {
   if (!fromSetup(e) || typeof p !== "string") return { error: "Bad folder." };
@@ -118,7 +129,7 @@ function stopStaleServer() {
 async function startServer() {
   if (await isReview()) { stopStaleServer(); await new Promise(r => setTimeout(r, 700)); }
   const js = path.join(bundled(), "app", "server.js");
-  server = fork(js, [], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", PORT: String(PORT), REVIEW_HOME: HOME }, stdio: ["ignore", "pipe", "pipe", "ipc"] });
+  server = fork(js, [], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", PORT: String(PORT), REVIEW_HOME: HOME, GROW_REVIEWER_VERSION: app.getVersion() }, stdio: ["ignore", "pipe", "pipe", "ipc"] });
   server.stdout.on("data", d => log(String(d).trim())); server.stderr.on("data", d => log("ERR " + String(d).trim()));
   server.on("exit", c => { log("server exited " + c); if (!quitting && c) { dialog.showErrorBox("Grow Reviewer", "The review server stopped (code " + c + "). Another app may be using port " + PORT + ". See " + path.join(HOME, "server.log")); } });
   for (let i = 0; i < 40; i++) { if (await isReview()) return true; await new Promise(r => setTimeout(r, 250)); }

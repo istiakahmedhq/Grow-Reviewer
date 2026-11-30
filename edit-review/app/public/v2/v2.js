@@ -437,11 +437,11 @@ document.addEventListener("mousedown", e => { const b = $("#setBox"); if (!b.cla
 
 // ---------- animation library (reference animations Claude copies) ----------
 // Pick one in the note box: the note then carries {id, name}; the preset's GIF and code breakdown live in the library folder and Claude reads them.
-var LIB = [], libMode = "browse", libCur = null, libCat = "all", libFrom = "pick", animCat = "all", CATS = [{ id: "motion-graphics", label: "Motion graphics" }, { id: "typography", label: "Text & typography" }, { id: "b-roll", label: "B-roll (and how it appears)" }, { id: "on-screen", label: "On-screen animation" }];
+var LIB = [], libMode = "browse", libCur = null, libCat = "all", libFrom = "pick", animCat = "all", animSrcF = "all", GLOBAL = { configured: false }, CATS = [{ id: "motion-graphics", label: "Motion graphics" }, { id: "typography", label: "Text & typography" }, { id: "b-roll", label: "B-roll (and how it appears)" }, { id: "on-screen", label: "On-screen animation" }];
 const presetImg = p => BASE + "/api/presets/" + encodeURIComponent(p.id) + "/media";
 const presetThumb = p => p.kind === "mp4" ? `<video src="${presetImg(p)}" muted loop autoplay playsinline></video>` : `<img src="${presetImg(p)}" alt="">`;
-async function loadLib() { try { const r = await fetch(BASE + "/api/presets"); LIB = r.ok ? await r.json() : LIB; const c = await fetch(BASE + "/api/presets/categories"); if (c.ok) CATS = await c.json(); } catch {} try { renderAnimTab(); } catch {} return LIB; }
-function libShow(mode, from) { libMode = mode; libFrom = from || "pick"; popIn($("#lib")); libList(); loadLib().then(libList); }
+async function loadLib() { try { const r = await fetch(BASE + "/api/presets"); LIB = r.ok ? await r.json() : LIB; const c = await fetch(BASE + "/api/presets/categories"); if (c.ok) CATS = await c.json(); } catch {} try { const g = await fetch(BASE + "/api/global"); if (g.ok) GLOBAL = await g.json(); } catch {} try { renderAnimTab(); } catch {} return LIB; }
+function libShow(mode, from) { libMode = mode; libFrom = from || "pick"; popIn($("#lib")); libList(); loadLib().then(() => { if ($("#libDetail").classList.contains("hidden")) libList(); }); }   // (don't flip back to the grid if a detail page was opened meanwhile)
 function libHide() { popOut($("#lib"), 220); }
 function libList() {
   libCur = null; $("#libDetail").classList.add("hidden"); $("#libGrid").classList.remove("hidden"); $("#libAdd").classList.remove("hidden"); $("#libCats").classList.remove("hidden");
@@ -458,7 +458,8 @@ function libList() {
 function libOpen(p) {
   libCur = p; $("#libCats").classList.add("hidden"); $("#libCat").innerHTML = `<option value="">Choose a category…</option>` + CATS.map(c => `<option value="${esc(c.id)}">${esc(c.label)}</option>`).join(""); $("#libCat").value = p ? (p.category || "") : (CATS.some(c => c.id === libCat) ? libCat : ""); $("#libCat").disabled = !!(p && p.builtin);
   $("#libGrid").classList.add("hidden"); $("#libAdd").classList.add("hidden"); $("#libDetail").classList.remove("hidden"); libMsg("");
-  $("#libTitle").textContent = p ? p.name : "Add an animation"; $("#libSub").textContent = p ? (p.builtin ? "Built-in: you can read it and use it, not change it." : "") : "A GIF is best. An MP4 works too.";
+  $("#libTitle").textContent = p ? p.name : "Add an animation"; $("#libSub").textContent = p ? (p.source === "team" ? "Team animation: you can use it, not change it. The owner of the team folder changes these." : p.builtin ? "Starter animation: you can read it and use it, not change it." : p.shared ? "Shared with your team." : "") : "A GIF is best. An MP4 works too.";
+  { const sh = $("#libShare"); sh.classList.toggle("hidden", !(p && p.source === "mine" && GLOBAL.configured && !p.shared)); sh.disabled = !GLOBAL.writable || GLOBAL.reachable === false; sh.title = sh.disabled ? "The team folder is read-only for you or not reachable right now." : "Copy this animation into your team folder so everyone can use it"; }
   $("#libPrev").innerHTML = p ? presetThumb(p) : `<span class="muted small">Preview shows here</span>`;
   $("#libName").value = p ? p.name : ""; $("#libDesc").value = p ? p.description : ""; $("#libBreak").value = p ? p.breakdown : ""; $("#libFile").value = "";
   const ro = !!(p && p.builtin); ["#libName", "#libDesc", "#libBreak"].forEach(s => $(s).readOnly = ro);
@@ -486,6 +487,11 @@ $("#libSave").onclick = async () => {
   } catch { libMsg("Couldn't reach the app."); }
 };
 $("#libDel").onclick = async () => { if (!libCur || !confirm(`Delete "${libCur.name}" from the library? Notes that used it keep their text.`)) return; try { await fetch(BASE + "/api/presets/" + libCur.id, { method: "DELETE" }); } catch {} await loadLib(); if (libFrom === "tab") libHide(); else libList(); };
+$("#libShare").onclick = async () => {
+  if (!libCur) return; $("#libShare").disabled = true; libMsg("");
+  try { const r = await fetch(BASE + "/api/presets/" + libCur.id + "/share", { method: "POST" }), j = await r.json().catch(() => ({})); if (!r.ok) { libMsg(j.error || "Couldn't share that."); $("#libShare").disabled = false; return; }
+    toast("Shared with your team: everyone sees it after their next sync", 3200); await loadLib(); libHide(); } catch { libMsg("Couldn't reach the app."); $("#libShare").disabled = false; }
+};
 $("#libAdd").onclick = () => libOpen(null); $("#libBack").onclick = () => libFrom === "tab" ? libHide() : libList(); $("#libClose").onclick = libHide; $("#libDone").onclick = libHide;
 $("#lib").addEventListener("mousedown", e => { if (e.target === $("#lib")) libHide(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#lib").classList.contains("hidden") && !$("#lib").classList.contains("out")) { e.stopPropagation(); libHide(); } }, true);
@@ -517,9 +523,16 @@ function renderAnimTab() {
   const count = c => c === "all" ? LIB.length : LIB.filter(p => (c === "none" ? !p.category : p.category === c)).length, tabs = [["all", "All"], ...CATS.map(c => [c.id, c.label.replace(" (and how it appears)", "")]), ...(LIB.some(p => !p.category) ? [["none", "Other"]] : [])];
   $("#animCats").innerHTML = tabs.map(([id, l]) => `<button type="button" data-c="${id}" class="${id === animCat ? "on" : ""}">${esc(l)}<i>${count(id)}</i></button>`).join("");
   $$("#animCats button").forEach(b => b.onclick = () => { animCat = b.dataset.c; renderAnimTab(); });
-  const shown = LIB.filter(p => animCat === "all" || (animCat === "none" ? !p.category : p.category === animCat));
+  const isTeam = p => p.source === "team" || p.source === "builtin", hasTeam = GLOBAL.configured || LIB.some(isTeam);
+  const srcTabs = [["all", "All"], ["team", "Team"], ["mine", "Mine"]], inSrc = (p, f) => f === "all" || (f === "team" ? isTeam(p) : !isTeam(p));
+  const sEl = $("#animSrc"); sEl.classList.toggle("hidden", !hasTeam); sEl.innerHTML = srcTabs.map(([id, l]) => `<button type="button" data-s="${id}" class="${id === animSrcF ? "on" : ""}">${l}<i>${LIB.filter(p => inSrc(p, id)).length}</i></button>`).join("");
+  $$("#animSrc button").forEach(b => b.onclick = () => { animSrcF = b.dataset.s; renderAnimTab(); });
+  const bn = $("#animBanner"); bn.classList.add("hidden"); bn.classList.remove("warn");
+  if (window.gr && !GLOBAL.configured) { bn.classList.remove("hidden"); bn.innerHTML = `Share animations with your team: choose a team folder (for example on your NAS). <button type="button" class="btn sm" id="animSet">Set up…</button>`; $("#animSet").onclick = () => window.gr.openSettings(); }
+  else if (GLOBAL.configured && GLOBAL.reachable === false) { bn.classList.remove("hidden"); bn.classList.add("warn"); bn.textContent = "The team folder can't be reached right now (is the NAS connected?). Showing the last copy."; }
+  const shown = LIB.filter(p => (animCat === "all" || (animCat === "none" ? !p.category : p.category === animCat)) && inSrc(p, animSrcF));
   grid.innerHTML = shown.length ? shown.map(p => `<div class="at${hasPreset(p.id) ? " on" : ""}" data-id="${esc(p.id)}" title="${esc(p.description || p.name)}">
-      <div class="th">${p.kind === "mp4" ? `<video class="live still" src="${presetImg(p)}#t=0.1" muted loop playsinline preload="auto"></video>` : `<canvas></canvas><img class="live" alt="" data-src="${presetImg(p)}">`}
+      <div class="th">${isTeam(p) ? `<span class="src">${p.source === "builtin" ? "Starter" : "Team"}</span>` : p.shared ? `<span class="src shared">Shared</span>` : ""}${p.kind === "mp4" ? `<video class="live still" src="${presetImg(p)}#t=0.1" muted loop playsinline preload="auto"></video>` : `<canvas></canvas><img class="live" alt="" data-src="${presetImg(p)}">`}
       <button type="button" class="plus" title="${hasPreset(p.id) ? "On your note: press to take it off" : "Put this animation on your note"}">${hasPreset(p.id) ? "&#10003;" : "+"}</button></div>
       <div class="an2">${esc(p.name)}${p.category ? `<small>${esc((CATS.find(c => c.id === p.category) || {}).label || "").replace(" (and how it appears)", "")}</small>` : ""}</div></div>`).join("")
     : `<p class="muted small">${LIB.length ? "Nothing in this category yet." : "No animations yet."} Press <b>+ Add</b> to add a GIF or MP4.</p>`;
@@ -539,6 +552,7 @@ function renderAnimTab() {
   if (S.presets.length) { $("#trayT").textContent = fmt(S.locked && S.noteT != null ? S.noteT : video.currentTime);
     $("#trayChips").innerHTML = S.presets.map(p => `<span>${esc(p.name)}<button type="button" data-x="${esc(p.id)}" title="Take it off">&times;</button></span>`).join(""); $$("#trayChips [data-x]").forEach(b => b.onclick = () => removePreset(b.dataset.x)); }
 }
+document.querySelector('#tabs button[data-tab="animations"]').addEventListener("click", () => { if (GLOBAL.configured) fetch(BASE + "/api/global?sync=1").then(r => r.json()).then(g => { GLOBAL = g; return loadLib(); }).catch(() => {}); });
 $("#trayGo").onclick = () => { setTab("notes"); setTimeout(() => $("#cText").focus(), 30); };
 $("#animAdd").onclick = () => { libShow("browse", "tab"); libOpen(null); };
 
