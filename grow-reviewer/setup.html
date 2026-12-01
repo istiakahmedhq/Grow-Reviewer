@@ -102,6 +102,12 @@ td.loc{font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);max-width:230
     <div id="projList"></div>
   </section>
 
+  <section class="card hidden" id="cUpdate">
+    <h2><span class="num">6</span><span>Updates</span><span class="tag" id="verTag"></span></h2>
+    <p>Grow Reviewer checks GitHub for a new version when it opens, and downloads it in the background. You then choose <b>Update now</b> or <b>Later</b>. Not sure it checked? Check yourself:</p>
+    <div class="row"><button id="bUpdate">Check for updates</button></div>
+  </section>
+
   <div class="foot">
     <span class="hint" id="hint"></span>
     <div class="row"><button id="bQuit" class="ghost hidden">Quit</button><button id="bGo" class="primary">Open Grow Reviewer</button></div>
@@ -155,7 +161,7 @@ td.loc{font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);max-width:230
     if (d.found && !d.packaged) note(st, "The Claude app connects from the installed Grow Reviewer app (not from a development run).", "warn");
   }
   function paintProjects() {
-    show($("#cProjects"), !first()); if (first()) return;
+    show($("#cProjects"), !first()); show($("#cUpdate"), !first()); if (!first()) $("#verTag").textContent = "Version " + S.version; if (first()) return;
     const L = S.projects || [], lost = L.filter(p => !p.ok).length; $("#projTag").textContent = L.length + " project" + (L.length === 1 ? "" : "s") + (lost ? " · " + lost + " can't be found" : "");
     $("#projList").innerHTML = L.length ? `<table><tr><th>Project</th><th>Where</th><th>Status</th><th></th></tr>${L.map(p => `<tr><td class="t" title="${esc(p.id)}">${esc(p.title)}</td><td class="loc" title="${esc(p.target)}">${esc(p.connected ? p.target : "in this folder")}</td>
       <td><span class="st ${p.ok ? "ok" : "lost"}">${p.ok ? (p.connected ? "Connected" : "Here") : "Can't find it"}</span></td><td>${p.ok ? "" : `<button class="sm" data-relink="${esc(p.id)}">Locate…</button>`}</td></tr>`).join("")}</table>` : `<p>No projects yet. They appear here when Claude puts a video up for review.</p>`;
@@ -219,6 +225,7 @@ td.loc{font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);max-width:230
   $("#bDesk").onclick = async () => { $("#bDesk").disabled = true; const r = await gr.connectDesktop(); $("#bDesk").disabled = false; S.desktop = r.desktop || S.desktop; if (!r.ok) note($("#deskState"), r.error || "Couldn't connect.", "bad"); else paintDesktop(); };
   $("#bDeskOff").onclick = async () => { const r = await gr.disconnectDesktop(); if (r && r.desktop) S.desktop = r.desktop; paintDesktop(); };
   $("#bClaudeOff").onclick = async () => { await gr.disconnectClaude(); await refresh(); };
+  $("#bUpdate").onclick = async () => { $("#bUpdate").disabled = true; $("#bUpdate").textContent = "Checking…"; await gr.checkUpdates(); $("#bUpdate").disabled = false; $("#bUpdate").textContent = "Check for updates"; };
   $("#bQuit").onclick = () => gr.quit();
   $("#bGo").onclick = async () => {
     if (busy) return;

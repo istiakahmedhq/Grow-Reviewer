@@ -32,25 +32,50 @@ function download(url, dest, onPct) {
     get(url, 5);
   });
 }
-let busy = false;
+// New versions are downloaded in the background as soon as they are found, so "Update now" is instant. The file is kept in the app's own
+// folder (userData/updates), checked against GitHub's size and sha256, and reused: it is never downloaded twice. "Later" waits until the next launch.
+const cacheDir = () => path.join(app.getPath("userData"), "updates");
+const sha256 = f => new Promise((res, rej) => { const h = require("crypto").createHash("sha256"); fs.createReadStream(f).on("data", c => h.update(c)).on("end", () => res(h.digest("hex"))).on("error", rej); });
+async function good(f, asset) {   // is this file exactly what GitHub published?
+  try {
+    const st = fs.statSync(f); if (!st.isFile() || st.size === 0) return false;
+    if (asset.size && st.size !== asset.size) return false;
+    const m = /^sha256:([0-9a-f]{64})$/i.exec(asset.digest || ""); if (m && (await sha256(f)) !== m[1].toLowerCase()) return false;
+    return true;
+  } catch { return false; }
+}
+const tidy = keep => { try { for (const n of fs.readdirSync(cacheDir())) if (n !== keep) fs.rmSync(path.join(cacheDir(), n), { force: true, recursive: true }); } catch {} };
+async function fetchUpdate(asset, onPct) {   // the .dmg in the cache: reused when already there, downloaded otherwise
+  fs.mkdirSync(cacheDir(), { recursive: true }); const dest = path.join(cacheDir(), asset.name);
+  if (await good(dest, asset)) return dest;
+  tidy(null); const part = dest + ".part"; fs.rmSync(part, { force: true });
+  await download(asset.browser_download_url, part, onPct); fs.renameSync(part, dest);
+  if (!(await good(dest, asset))) { fs.rmSync(dest, { force: true }); throw new Error("The download didn't match what GitHub published. Try again in a moment."); }
+  return dest;
+}
+let busy = false; const later = new Set();   // versions the person said "Later" to: not asked again until the next launch
 async function check({ manual = false, win = null } = {}) {
-  const feed = FEED(), box = o => dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, o);
+  const feed = FEED(), w0 = () => (win && !win.isDestroyed() ? win : BrowserWindow.getAllWindows()[0]), box = o => dialog.showMessageBox(w0() || undefined, o);
   if (!feed) { if (manual) await box({ type: "info", message: "Updates aren't set up yet", detail: "The GitHub address for Grow Reviewer's releases hasn't been filled in (growReviewer.githubRepo in package.json)." }); return; }
-  if (busy) return; busy = true;
+  if (busy) { if (manual) await box({ type: "info", message: "Already checking", detail: "Grow Reviewer is checking for (or downloading) an update right now." }); return; }
+  busy = true;
   try {
     const rel = await getJSON(feed), tag = rel.tag_name || rel.name || "";
-    if (!newer(tag, app.getVersion())) { if (manual) await box({ type: "info", message: "You're up to date", detail: `Grow Reviewer ${app.getVersion()} is the newest version.` }); return; }
+    if (!newer(tag, app.getVersion())) { tidy(null); if (manual) await box({ type: "info", message: "You're up to date", detail: `Grow Reviewer ${app.getVersion()} is the newest version.` }); return; }
+    const ver = parse(tag).join("."); if (!manual && later.has(ver)) return;
     const arch = process.arch === "arm64" ? "arm64" : "x64", assets = Array.isArray(rel.assets) ? rel.assets : [];
     const asset = assets.find(a => /\.dmg$/i.test(a.name) && a.name.includes(arch)) || assets.find(a => /\.dmg$/i.test(a.name));
-    const ver = parse(tag).join(".");
     const notes = String(rel.body || "").trim().slice(0, 600);
-    const r = process.env.GROW_REVIEWER_YES ? { response: 0 } : await box({ type: "info", buttons: ["Install update", "Later"], defaultId: 0, cancelId: 1, message: `Grow Reviewer ${ver} is available`, detail: `You have ${app.getVersion()}.${notes ? "\n\nWhat's new:\n" + notes : ""}` });
-    if (r.response !== 0) return;
-    if (!asset) { shell.openExternal(rel.html_url || `https://github.com/${cfg()}/releases/latest`); return; }
-    const dmg = path.join(os.tmpdir(), asset.name), w = win && !win.isDestroyed() ? win : BrowserWindow.getAllWindows()[0];
-    await download(asset.browser_download_url, dmg, p => { if (w) w.setProgressBar(p); });
-    if (w) w.setProgressBar(-1);
-    if (!installOver(dmg)) { await shell.openPath(dmg); await box({ type: "info", message: "Update downloaded", detail: "Drag Grow Reviewer into Applications and choose Replace." }); }
+    if (!asset) {   // nothing to download: send them to the release page
+      const r = await box({ type: "info", buttons: ["Open download page", "Later"], defaultId: 0, cancelId: 1, message: `Grow Reviewer ${ver} is available`, detail: `You have ${app.getVersion()}.${notes ? "\n\nWhat's new:\n" + notes : ""}` });
+      if (r.response === 0) shell.openExternal(rel.html_url || `https://github.com/${cfg()}/releases/latest`); else later.add(ver); return;
+    }
+    let file; try { file = await fetchUpdate(asset, p => { const w = w0(); if (w) w.setProgressBar(p); }); }
+    catch (e) { if (manual) await box({ type: "error", message: "Couldn't download the update", detail: String(e.message || e) }); return; }
+    finally { const w = w0(); if (w) w.setProgressBar(-1); }
+    const r = process.env.GROW_REVIEWER_YES ? { response: 0 } : await box({ type: "info", buttons: ["Update now", "Later"], defaultId: 0, cancelId: 1, message: `Grow Reviewer ${ver} is ready to install`, detail: `You have ${app.getVersion()}. Update now closes Grow Reviewer and opens the new version in a few seconds. Your projects and notes stay as they are.${notes ? "\n\nWhat's new:\n" + notes : ""}` });
+    if (r.response !== 0) { later.add(ver); return; }
+    if (!installOver(file)) { await shell.openPath(file); await box({ type: "info", message: "Update downloaded", detail: "Drag Grow Reviewer into Applications and choose Replace." }); }
   } catch (e) { if (manual) await box({ type: "error", message: "Couldn't check for updates", detail: String(e.message || e) }); }
   finally { busy = false; const w = BrowserWindow.getAllWindows()[0]; if (w) w.setProgressBar(-1); }
 }
@@ -65,7 +90,7 @@ while kill -0 ${process.pid} 2>/dev/null; do sleep 0.3; done
 MNT=$(mktemp -d /tmp/growrev.XXXXXX)
 hdiutil attach "${dmg}" -nobrowse -readonly -mountpoint "$MNT" >/dev/null 2>&1 || { open "${dmg}"; exit 1; }
 APP=$(ls -d "$MNT"/*.app | head -1)
-if [ -n "$APP" ] && ditto "$APP" "${target}"; then hdiutil detach "$MNT" -quiet; open "${target}"; else hdiutil detach "$MNT" -quiet; open "${dmg}"; fi
+if [ -n "$APP" ] && ditto "$APP" "${target}"; then hdiutil detach "$MNT" -quiet; rm -f "${dmg}"; open "${target}"; else hdiutil detach "$MNT" -quiet; open "${dmg}"; fi
 `;
   const f = path.join(os.tmpdir(), "grow-reviewer-update.sh"); fs.writeFileSync(f, sh, { mode: 0o755 });
   spawn("/bin/bash", [f], { detached: true, stdio: "ignore" }).unref(); setTimeout(() => app.quit(), 150); return true;

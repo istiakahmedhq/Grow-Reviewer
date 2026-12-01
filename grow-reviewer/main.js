@@ -123,6 +123,7 @@ ipcMain.handle("gr:connectDesktop", async e => {
 });
 ipcMain.handle("gr:disconnectDesktop", async e => { if (!fromSetup(e)) return { ok: false }; try { cd.disconnect(); return { ok: true, desktop: desktopState() }; } catch (err) { return { ok: false, error: err.message }; } });
 ipcMain.handle("gr:reveal", (e, p) => { if (fromSetup(e) && typeof p === "string") shell.showItemInFolder(p); });
+ipcMain.handle("gr:checkUpdates", async e => { if (!fromSetup(e)) return { ok: false }; await updater.check({ manual: true, win: setupWin }); return { ok: true }; });
 ipcMain.handle("gr:quit", e => { if (fromSetup(e)) app.quit(); });
 ipcMain.handle("gr:openSettings", e => { try { if (/^http:\/\/(localhost|127\.0\.0\.1):\d+\//.test(e.senderFrame.url) || fromSetup(e)) openSetup("settings"); } catch {} });
 async function resolveWorkspace() {

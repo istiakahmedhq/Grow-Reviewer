@@ -55,3 +55,9 @@ Settings > Team animations: a folder anyone can point at (a NAS folder, or any f
 animations still work when the NAS is off, and Claude can always read their code) and re-checks it every 5 minutes and whenever the Animations tab opens. It finds
 animations in category sub-folders (`<category>/<id>/preset.json + preview.gif|mp4 [+ breakdown.md]`) or flat. **Share with team** copies one personal animation into
 `<team folder>/<category>/<id>/` (never overwrites, refuses when the folder is read-only). Who can add is decided by the folder's own permissions on the NAS.
+
+## How editors get updates
+Grow Reviewer checks the newest GitHub release 6 seconds after opening and every 6 hours. When it is newer, the .dmg is downloaded in the background
+(into the app's own `updates` folder, checked against GitHub's size and sha256, reused and never downloaded twice). Then a popup offers **Update now** or **Later**
+("Later" asks again at the next launch). Update now quits, copies the new app over the old one and reopens it. The menu has **Grow Reviewer > Check for Updates...**
+and Settings has a **Check for updates** button. Releases must keep exactly one `.dmg` asset (`Grow-Reviewer-<version>.dmg`).
