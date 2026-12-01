@@ -557,3 +557,13 @@ body.hasRng #rangeHint{display:none}
 .rangeEvs label{display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;min-width:0}
 .rangeEvs label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rangeEvs .dot{flex:none}
+
+/* marker dropped on the white cursor */
+#mk{position:absolute;top:0;bottom:0;width:0;z-index:6;pointer-events:none}
+#mk.hidden{display:none}
+#mk::before{content:"";position:absolute;top:18px;bottom:0;left:-1px;width:2px;background:var(--accent)}
+#mk .mkf{position:absolute;top:18px;left:-1px;height:18px;padding:0 6px 0 5px;background:var(--accent);color:#06210f;font-size:10px;font-weight:700;line-height:18px;border-radius:0 4px 4px 0;white-space:nowrap;cursor:pointer;pointer-events:auto;display:flex;gap:5px;align-items:center}
+#mk .mkf i{font-style:normal}
+#mk .mkf span{font-weight:600;opacity:.75}
+#mk .mkx{all:unset;position:absolute;top:18px;left:-22px;width:18px;height:18px;line-height:18px;text-align:center;border-radius:4px;background:rgba(0,0,0,.55);color:#fff;font-size:13px;cursor:pointer;pointer-events:auto}
+#mk .mkx:hover{background:#c33}

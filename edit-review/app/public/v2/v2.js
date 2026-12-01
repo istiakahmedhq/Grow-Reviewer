@@ -295,7 +295,7 @@ function renderTimeline() {
   for (const k in frag) { const l = lane(k); if (l) l.innerHTML = frag[k].join(""); }
   $$("#lanes .ev[data-id]").forEach(d => d.onmousedown = ev => { ev.stopPropagation(); selectEvent(d.dataset.id, true); });
   $$("#lanes .pin").forEach(d => d.onmousedown = ev => { ev.stopPropagation(); const n = S.notes.find(x => x.id === d.dataset.nid); seek(n.t); setTab("notes"); if (n.status === "done" && S.filter === "open") setFilter("all"); flash(n.id); });
-  placePlayhead(); placeRange(); markRangeEvs();
+  placePlayhead(); placeRange(); markRangeEvs(); placeMarker();
 }
 function placePlayhead() { $("#playhead").style.left = video.currentTime * S.pps + "px"; }
 function follow() { const sc = $("#tlScroll"), x = video.currentTime * S.pps; if (x < sc.scrollLeft + 30 || x > sc.scrollLeft + sc.clientWidth - 60) sc.scrollLeft = Math.max(0, x - sc.clientWidth * 0.25); }
@@ -393,6 +393,35 @@ window.addEventListener("mouseup", e => {
   }
   setTimeout(() => $("#cText").focus(), 0);
 });
+
+// ---------- marker on the white cursor ----------
+// Double-click the white cursor (or Command-click it): a marker (A) drops where the cursor is, and the cursor stays free to play and scrub.
+// Move the cursor to where B should be and do it again: the marker becomes a stretch A to B. Doing it twice on the same spot splits B off
+// ahead of A (drag it). Delete (or Backspace, or Esc) removes the marker or the stretch.
+S.mk = null;
+const phHit = e => { const r = $("#tlInner").getBoundingClientRect(); return Math.abs(e.clientX - r.left - video.currentTime * S.pps) <= 9; };
+function placeMarker() {
+  const m = $("#mk"); m.classList.toggle("hidden", S.mk == null); if (S.mk == null) return;
+  m.style.left = S.mk * S.pps + "px"; $("#mkT").textContent = fmt1(S.mk);
+}
+function clearMarker() { S.mk = null; placeMarker(); }
+function dropAtCursor() {
+  if (!S.man) return; const t = Math.round(video.currentTime * 100) / 100, len = Math.max(1, Math.min(5, dur() * 0.1));
+  if (S.rng) {                                                             // already a stretch: the nearer end jumps to the cursor
+    const {a, b} = S.rng; if (Math.abs(t - a) <= Math.abs(t - b)) setRange(Math.min(t, b - RMIN), b); else setRange(a, Math.max(t, a + RMIN)); return;
+  }
+  if (S.mk == null) { S.mk = t; placeMarker(); return; }
+  const a = S.mk; clearMarker();
+  if (Math.abs(t - a) < RMIN) setRange(a, Math.min(dur(), a + len)); else setRange(Math.min(a, t), Math.max(a, t));
+}
+$("#tlInner").addEventListener("mousedown", e => {
+  if (!(e.metaKey || e.ctrlKey) || e.button || !phHit(e)) return; e.preventDefault(); e.stopPropagation(); dropAtCursor();
+}, true);
+$("#tlInner").addEventListener("dblclick", e => { if (!phHit(e)) return; e.preventDefault(); e.stopPropagation(); dropAtCursor(); }, true);
+$("#mk .mkf").addEventListener("mousedown", e => { e.stopPropagation(); e.preventDefault(); seek(S.mk); });
+$("#mk .mkx").addEventListener("mousedown", e => { e.stopPropagation(); e.preventDefault(); clearMarker(); });
+// remove whatever is selected: the marker, or the stretch (the note's text stays)
+function removeSelection() { if (S.rng) { $("#cEnd").value = ""; clearRange(); saveDraft(); return true; } if (S.mk != null) { clearMarker(); return true; } return false; }
 
 // ---------- playback ----------
 function seek(t) { video.currentTime = Math.max(0, Math.min(dur(), t)); tick(); }
@@ -951,7 +980,13 @@ $("#keysBtn").onclick = () => $("#keysDialog").showModal(); $("#keysClose").oncl
 window.addEventListener("keydown", e => {
   if (document.querySelector("dialog[open]")) return;
   const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
-  if (typing) { if (e.key === "Escape") document.activeElement.blur(); return; }
+  if (typing) {
+    const ae = document.activeElement;
+    if ((e.key === "Delete" || e.key === "Backspace") && ae.id === "cText" && !ae.value && (S.rng || S.mk != null)) { e.preventDefault(); removeSelection(); return; }
+    if (e.key === "Escape") { if (ae.id === "cText" && !ae.value && S.mk != null) clearMarker(); ae.blur(); } return;
+  }
+  if (e.key === "Delete" || e.key === "Backspace") { if (removeSelection()) { e.preventDefault(); return; } }
+  if (e.key === "Escape" && S.mk != null) { clearMarker(); return; }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && window.INK && INK.on) { e.preventDefault(); INK.undo(); return; }
   if (e.metaKey || e.ctrlKey) return;
   if (e.key.toLowerCase() === "d" && window.INK) { e.preventDefault(); INK.toggle(); return; }
