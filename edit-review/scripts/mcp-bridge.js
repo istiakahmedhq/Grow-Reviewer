@@ -14,8 +14,10 @@ function launchApp() {
   launching = (async () => {
     const apps = ["/Applications/Grow Reviewer.app", path.join(os.homedir(), "Applications", "Grow Reviewer.app")];
     const app = apps.find(p => fs.existsSync(p));
-    if (app && process.platform === "darwin") spawnSync("open", ["-g", app]);
-    else { const sh = path.join(__dirname, "start_review.sh"); if (fs.existsSync(sh)) spawn("bash", [sh, "--no-open"], { detached: true, stdio: "ignore" }).unref(); }
+    // This bridge runs on the app's own runtime with ELECTRON_RUN_AS_NODE=1. If that leaks into the app we open, it starts as a bare Node and quits at once.
+    const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
+    if (app && process.platform === "darwin") spawnSync("open", ["-g", app], { env });
+    else { const sh = path.join(__dirname, "start_review.sh"); if (fs.existsSync(sh)) spawn("bash", [sh, "--no-open"], { detached: true, stdio: "ignore", env }).unref(); }
     for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 500)); try { const r = await post(JSON.stringify({ jsonrpc: "2.0", id: 0, method: "ping" })); if (r.status === 200) return true; } catch {} }
     return false;
   })();

@@ -152,7 +152,7 @@ async function mcpTool(name, a) {
       return txt(`Workspace: ${HOME}\n${rows.length} project(s)\n\n` + (rows.map(r => `- ${r.id}: "${r.title}" | ${r.status} | ${r.openNotes} open note(s) | ${r.versions} version(s)${r.chat ? " | chat " + r.chat : ""}`).join("\n") || "(none yet)"));
     }
     if (name === "project") { const id = pid(); writeProjectMd(id); return txt(fs.readFileSync(path.join(PROJ, id, "PROJECT.md"), "utf8") + "\n---\n" + brief(id)); }
-    if (name === "notes") return txt(brief(pid()));
+    if (name === "notes") return txt(brief(pid(), true));
     if (name === "preview_settings") return txt(specText());
     if (name === "final") { const id = pid(), f = need("path"); if (!path.isAbsolute(f) || !fs.existsSync(f)) throw new Error('"path" must be an absolute path to an existing file'); const r = await runPy("register_review.py", ["--id", id, "--mark-final", f]); return txt(r.out || "ok", r.code !== 0); }
     if (name === "animations") {
@@ -363,12 +363,12 @@ const threadOf = id => { const t = obj(readJSON(path.join(PROJ, String(id).repla
 // how the creator wants an attached file used: exactly that file in the video, only as a reference for the look, or "auto" (Claude reads the note's wording)
 const useWords = u => u === "exact" ? "USE EXACTLY THIS FILE in the video" : u === "reference" ? "reference only: match its look, don't place it" : "auto: decide from the note's wording";
 const notePresets = n => Array.isArray(n && n.presets) ? n.presets : n && n.preset && n.preset.id ? [n.preset] : [];
-function brief(id) {
+function brief(id, viaTools) {
   const man = obj(readJSON(path.join(PROJ, id, "manifest.json"), {})), notes = notesOf(id);
   const open = notes.filter(n => n.status !== "done").sort((a, b) => a.t - b.t);
   const ev = i => arr(man.events).find(e => e && e.id === i);
   let out = `# Review notes: ${man.title || id}\nProject id: ${id}. Notes file: ${path.join(PROJ, id, "notes.json")}\n\n${open.length} open note(s).` +
-    (open.length ? ` Answer each one by its id (never edit notes.json): register_review.py --id ${id} --reply <note-id> "what you did"` : "") + `\n\n`;
+    (open.length ? (viaTools ? ` Answer each one with the grow-reviewer "reply" tool (id: "${id}", note: <note-id>, text: what you did or what should change; never edit notes.json).` : ` Answer each one by its id (never edit notes.json): register_review.py --id ${id} --reply <note-id> "what you did"`) : "") + `\n\n`;
   open.forEach((n, i) => {
     const ids = (Array.isArray(n.eventIds) && n.eventIds.length ? n.eventIds : n.eventId ? [n.eventId] : []).filter(x => typeof x === "string"), es = ids.map(ev).filter(Boolean), e = es[0];
     out += `${i + 1}. note ${n.id != null && String(n.id).trim() ? n.id : "(no id)"} [${fmt(n.t)}${n.t1 ? "-" + fmt(n.t1) : ""}] (${n.tag || "Other"})${es.length === 1 ? ` on ${e.type} ${e.id}: "${String(e.text || e.label || "").slice(0, 90)}"` : ""}${es.length > 1 ? ` on ${es.length} edits in this stretch: ${es.map(x => `${x.type} ${x.id} "${String(x.text || x.label || "").slice(0, 50)}"`).join("; ")}` : ""}\n   ${String(n.text || "").replace(/\n/g, "\n   ")}\n`;
