@@ -74,7 +74,7 @@ td.loc{font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);max-width:230
   </section>
 
   <section class="card" id="cClaude">
-    <h2><span class="num">2</span><span>Connect Claude Code</span><span class="tag" id="claudeTag">Optional</span></h2>
+    <h2><span class="num">3</span><span>Connect Claude Code</span><span class="tag" id="claudeTag">Optional</span></h2>
     <p>Claude Code opens Grow Reviewer by itself and sends your review notes here, and your notes go back to it. Claude keeps working in whatever folder you edit in; this folder only holds your reviews.</p>
     <div id="claudeState" class="msg hidden"></div>
     <label class="chk hidden" id="claudeRow"><input type="checkbox" id="claudeChk" checked><span><b>Connect Claude Code to Grow Reviewer</b><small>Adds one tool connection called grow-reviewer to Claude Code. Remove it any time: claude mcp remove grow-reviewer</small></span></label>
@@ -87,7 +87,7 @@ td.loc{font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);max-width:230
   </section>
 
   <section class="card hidden" id="cTeam">
-    <h2><span class="num">3</span><span>Team animations</span><span class="tag">Optional</span></h2>
+    <h2><span class="num">4</span><span>Team animations</span><span class="tag">Optional</span></h2>
     <p>Choose a shared folder (for example on your NAS) that holds your team's animations. Everyone who chooses the same folder sees the same animations. Grow Reviewer only <b>reads</b> it and never changes what is in it. To add your own animation, press <b>Share with team</b> on it.</p>
     <div class="path empty" id="teamPath">No team folder chosen</div>
     <div class="row"><button id="bTeam">Choose Folder…</button><button id="bTeamOff" class="ghost hidden">Stop using it</button></div>
@@ -95,7 +95,7 @@ td.loc{font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);max-width:230
   </section>
 
   <section class="card hidden" id="cProjects">
-    <h2><span class="num">4</span><span>Your projects</span><span class="tag" id="projTag"></span></h2>
+    <h2><span class="num">5</span><span>Your projects</span><span class="tag" id="projTag"></span></h2>
     <p>Moved a project, or have projects somewhere else? Connect them: they stay where they are and show up here.</p>
     <div class="row"><button id="bConnect">Connect a Folder of Projects…</button></div>
     <div id="connMsg" class="msg hidden"></div>
@@ -115,7 +115,7 @@ td.loc{font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);max-width:230
   if (!gr && /demo/.test(location.search)) {   // a stand-in for looking at this page in a browser
     const m = /demo=(\w+)/.exec(location.search); const mode = m ? m[1] : "first";
     gr = { state: async () => ({ mode, version: "1.0.1", workspace: mode === "settings" ? "/Volumes/Edit SSD/Grow Reviewer" : null, missing: mode === "missing" ? "/Volumes/Edit SSD/Grow Reviewer" : null, suggested: "/Users/you/Documents/Grow Reviewer",
-        legacy: mode !== "settings" ? { path: "/Users/you/edit-review", count: 2 } : null, claude: { found: true, registered: mode === "settings", current: mode === "settings", packaged: true },
+        legacy: mode !== "settings" ? { path: "/Users/you/edit-review", count: 2 } : null, claude: { found: true, registered: mode === "settings", current: mode === "settings", packaged: true }, desktop: { found: true, registered: mode === "settings", current: mode === "settings", packaged: true },
         projects: mode === "settings" ? [{ id: "first-test-video", title: "First Test Video (v3)", status: "changes", connected: false, target: "/Volumes/Edit SSD/Grow Reviewer/projects/first-test-video", ok: true }, { id: "reel-12", title: "Reel 12", status: "approved", connected: true, target: "/Volumes/Old Drive/Grow Reviewer/projects/reel-12", ok: false }, { id: "edit-review-demo", title: "Edit Review demo", status: "preview", connected: true, target: "/Users/you/edit-review/projects/edit-review-demo", ok: true }] : [] }),
       choose: async () => ({ base: "/Volumes/Edit SSD", target: "/Volumes/Edit SSD/Grow Reviewer" }), setWorkspace: async () => ({ ok: true }), finish: async () => ({ ok: true }), connectFolder: async () => ({ linked: ["a"], relinked: [], already: [], clash: [] }),
       relink: async () => ({ ok: true }), wakeState: async () => ({ claudeFound: true, signedIn: false, autoWake: false }), setAutoWake: async () => ({ autoWake: true }), claudeSignIn: async () => ({ ok: true }), globalState: async () => ({ folder: mode === "settings" ? "/Volumes/Team NAS/Animations" : "", reachable: true, writable: true, count: 7, cats: { "motion-graphics": 3, typography: 2, "b-roll": 1, "on-screen": 1 } }), setGlobal: async () => ({ folder: "/Volumes/Team NAS/Animations", reachable: true, writable: true, count: 0, cats: {} }), connectDesktop: async () => ({ ok: true, desktop: { found: true, registered: true, current: true } }), disconnectDesktop: async () => ({ ok: true, desktop: { found: true } }), connectClaude: async () => ({ ok: true, claude: { found: true, registered: true, current: true } }), disconnectClaude: async () => ({ ok: true }), reveal: () => {}, tryAgain: async () => ({ ok: false }), quit: () => {} };
