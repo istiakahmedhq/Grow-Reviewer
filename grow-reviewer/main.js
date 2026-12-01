@@ -2,7 +2,7 @@
 // review screen), shows it in its own window, keeps the Claude skill in step with the app, and checks GitHub for updates.
 const { app, BrowserWindow, Menu, dialog, shell } = require("electron");
 const path = require("path"), fs = require("fs"), os = require("os"), http = require("http"), { fork, execFileSync } = require("child_process");
-const { installSkill, bundled } = require("./skill-install"), updater = require("./updater"), cc = require("./claude-connect");
+const { installSkill, bundled } = require("./skill-install"), updater = require("./updater"), cc = require("./claude-connect"), cd = require("./claude-desktop-connect");
 const PORT = +process.env.PORT || 4190, URL_ = `http://localhost:${PORT}/v2/`;
 let HOME = process.env.REVIEW_HOME || path.join(os.homedir(), "edit-review");   // the workspace: the folder the creator chose (see chooseWorkspace)
 let win = null, server = null, quitting = false;
@@ -30,6 +30,7 @@ async function claudeState() {
   const bin = cc.findClaude(); if (!bin) return { found: false, packaged: canConnectClaude() };
   const st = await cc.status(bin, process.execPath, bridgePath()); return { found: true, packaged: canConnectClaude(), ...st };
 }
+const desktopState = () => ({ ...cd.status(process.execPath, bridgePath()), packaged: canConnectClaude() });
 let setupWin = null, setupCtx = null, setupResolve = null;
 const localApi = (method, p, body) => new Promise(res => {   // the review server on this Mac (no browser, so no page origin)
   const data = body ? JSON.stringify(body) : null;
@@ -56,7 +57,7 @@ function targetFor(base) { return fs.existsSync(path.join(base, wsx.MARK)) || pa
 ipcMain.handle("gr:state", async e => {
   if (!fromSetup(e)) return null; const mode = setupCtx.mode, lg = legacyDir();
   return { mode, version: app.getVersion(), workspace: mode === "settings" ? HOME : null, missing: setupCtx.missing || null, suggested: path.join(app.getPath("documents"), "Grow Reviewer"),
-    legacy: countIn(lg) > 0 ? { path: lg, count: countIn(lg) } : null, projects: mode === "settings" ? wsx.list(HOME) : [], claude: await claudeState() };
+    legacy: countIn(lg) > 0 ? { path: lg, count: countIn(lg) } : null, projects: mode === "settings" ? wsx.list(HOME) : [], claude: await claudeState(), desktop: desktopState() };
 });
 ipcMain.handle("gr:choose", async (e, kind) => {
   if (!fromSetup(e)) return null;
@@ -72,6 +73,7 @@ ipcMain.handle("gr:finish", async (e, o = {}) => {
   try { wsx.prepare(ws); } catch (err) { return { ok: false, error: `Grow Reviewer can't save in that folder (${err.code || err.message}). Choose another one.` }; }
   writePointer(ws); const prev = HOME; HOME = ws;
   try { if (o.linkLegacy && path.resolve(legacyDir()) !== path.resolve(ws) && countIn(legacyDir())) wsx.connect(ws, wsx.scan(legacyDir())); } catch (err) { log("connect earlier projects: " + err.message); }
+  if (o.connectDesktop && canConnectClaude()) { try { cd.connect(process.execPath, bridgePath()); } catch (err) { log("claude desktop connect: " + err.message); } }
   if (o.connectClaude && canConnectClaude()) { try { const bin = cc.findClaude(); if (bin) await cc.connect(bin, process.execPath, bridgePath()); } catch (err) { log("claude connect: " + err.message); } }
   finishSetup(ws); return { ok: true };
 });
@@ -114,6 +116,12 @@ ipcMain.handle("gr:connectClaude", async e => {
   try { await cc.connect(bin, process.execPath, bridgePath()); return { ok: true, claude: await claudeState() }; } catch (err) { return { ok: false, error: String(err.stderr || err.message).slice(0, 300), claude: await claudeState() }; }
 });
 ipcMain.handle("gr:disconnectClaude", async e => { if (!fromSetup(e)) return { ok: false }; const bin = cc.findClaude(); return { ok: bin ? await cc.disconnect(bin) : false }; });
+ipcMain.handle("gr:connectDesktop", async e => {
+  if (!fromSetup(e)) return { ok: false }; if (!canConnectClaude()) return { ok: false, error: "Open the installed Grow Reviewer app to connect Claude.", desktop: desktopState() };
+  if (!cd.found()) return { ok: false, error: "The Claude app wasn't found on this Mac. Install it from claude.ai/download, open it once, then connect again.", desktop: desktopState() };
+  try { cd.connect(process.execPath, bridgePath()); return { ok: true, desktop: desktopState() }; } catch (err) { return { ok: false, error: err.message, desktop: desktopState() }; }
+});
+ipcMain.handle("gr:disconnectDesktop", async e => { if (!fromSetup(e)) return { ok: false }; try { cd.disconnect(); return { ok: true, desktop: desktopState() }; } catch (err) { return { ok: false, error: err.message }; } });
 ipcMain.handle("gr:reveal", (e, p) => { if (fromSetup(e) && typeof p === "string") shell.showItemInFolder(p); });
 ipcMain.handle("gr:quit", e => { if (fromSetup(e)) app.quit(); });
 ipcMain.handle("gr:openSettings", e => { try { if (/^http:\/\/(localhost|127\.0\.0\.1):\d+\//.test(e.senderFrame.url) || fromSetup(e)) openSetup("settings"); } catch {} });
@@ -126,7 +134,8 @@ async function resolveWorkspace() {
 function openSettings() { return openSetup("settings"); }
 // Keep Claude Code pointing at this app: a moved or updated app is silently registered again (only if it was connected before; never nags)
 async function ensureClaude() {
-  if (!canConnectClaude()) return; const bin = cc.findClaude(); if (!bin) return;
+  if (!canConnectClaude()) return;
+  try { const d = cd.status(process.execPath, bridgePath()); if (d.registered && !d.current) { cd.connect(process.execPath, bridgePath()); log("reconnected the Claude app connector (the app moved or was updated)"); } } catch (e) { log("Claude app check failed: " + e.message); } const bin = cc.findClaude(); if (!bin) return;
   try { const st = await cc.status(bin, process.execPath, bridgePath()); if (st.registered && !st.current) { await cc.connect(bin, process.execPath, bridgePath()); log("reconnected the Claude Code MCP (the app moved or was updated)"); } } catch (e) { log("MCP check failed: " + e.message); }
 }
 

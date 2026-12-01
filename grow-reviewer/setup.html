@@ -65,8 +65,16 @@ td.loc{font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);max-width:230
     <div id="folderMsg" class="msg bad hidden"></div>
   </section>
 
+  <section class="card" id="cDesktop">
+    <h2><span class="num">2</span><span>Connect the Claude app</span><span class="tag" id="deskTag">Recommended</span></h2>
+    <p>Lets the normal Claude chat (the Claude app on this Mac) see your review notes and answer them. It connects <b>only to Grow Reviewer</b>: Claude gets no access to your files, your folders or your computer, so it works even if your Claude can't use your computer.</p>
+    <div id="deskState" class="msg hidden"></div>
+    <label class="chk hidden" id="deskRow"><input type="checkbox" id="deskChk" checked><span><b>Connect the Claude app to Grow Reviewer</b><small>Adds one local connection called grow-reviewer to the Claude app. Remove it any time from here.</small></span></label>
+    <div class="row hidden" id="deskBtns"><button id="bDesk">Connect the Claude app</button><button id="bDeskOff" class="ghost">Disconnect</button></div>
+  </section>
+
   <section class="card" id="cClaude">
-    <h2><span class="num">2</span><span>Connect Claude Code</span><span class="tag" id="claudeTag">Recommended</span></h2>
+    <h2><span class="num">2</span><span>Connect Claude Code</span><span class="tag" id="claudeTag">Optional</span></h2>
     <p>Claude Code opens Grow Reviewer by itself and sends your review notes here, and your notes go back to it. Claude keeps working in whatever folder you edit in; this folder only holds your reviews.</p>
     <div id="claudeState" class="msg hidden"></div>
     <label class="chk hidden" id="claudeRow"><input type="checkbox" id="claudeChk" checked><span><b>Connect Claude Code to Grow Reviewer</b><small>Adds one tool connection called grow-reviewer to Claude Code. Remove it any time: claude mcp remove grow-reviewer</small></span></label>
@@ -110,7 +118,7 @@ td.loc{font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);max-width:230
         legacy: mode !== "settings" ? { path: "/Users/you/edit-review", count: 2 } : null, claude: { found: true, registered: mode === "settings", current: mode === "settings", packaged: true },
         projects: mode === "settings" ? [{ id: "first-test-video", title: "First Test Video (v3)", status: "changes", connected: false, target: "/Volumes/Edit SSD/Grow Reviewer/projects/first-test-video", ok: true }, { id: "reel-12", title: "Reel 12", status: "approved", connected: true, target: "/Volumes/Old Drive/Grow Reviewer/projects/reel-12", ok: false }, { id: "edit-review-demo", title: "Edit Review demo", status: "preview", connected: true, target: "/Users/you/edit-review/projects/edit-review-demo", ok: true }] : [] }),
       choose: async () => ({ base: "/Volumes/Edit SSD", target: "/Volumes/Edit SSD/Grow Reviewer" }), setWorkspace: async () => ({ ok: true }), finish: async () => ({ ok: true }), connectFolder: async () => ({ linked: ["a"], relinked: [], already: [], clash: [] }),
-      relink: async () => ({ ok: true }), wakeState: async () => ({ claudeFound: true, signedIn: false, autoWake: false }), setAutoWake: async () => ({ autoWake: true }), claudeSignIn: async () => ({ ok: true }), globalState: async () => ({ folder: mode === "settings" ? "/Volumes/Team NAS/Animations" : "", reachable: true, writable: true, count: 7, cats: { "motion-graphics": 3, typography: 2, "b-roll": 1, "on-screen": 1 } }), setGlobal: async () => ({ folder: "/Volumes/Team NAS/Animations", reachable: true, writable: true, count: 0, cats: {} }), connectClaude: async () => ({ ok: true, claude: { found: true, registered: true, current: true } }), disconnectClaude: async () => ({ ok: true }), reveal: () => {}, tryAgain: async () => ({ ok: false }), quit: () => {} };
+      relink: async () => ({ ok: true }), wakeState: async () => ({ claudeFound: true, signedIn: false, autoWake: false }), setAutoWake: async () => ({ autoWake: true }), claudeSignIn: async () => ({ ok: true }), globalState: async () => ({ folder: mode === "settings" ? "/Volumes/Team NAS/Animations" : "", reachable: true, writable: true, count: 7, cats: { "motion-graphics": 3, typography: 2, "b-roll": 1, "on-screen": 1 } }), setGlobal: async () => ({ folder: "/Volumes/Team NAS/Animations", reachable: true, writable: true, count: 0, cats: {} }), connectDesktop: async () => ({ ok: true, desktop: { found: true, registered: true, current: true } }), disconnectDesktop: async () => ({ ok: true, desktop: { found: true } }), connectClaude: async () => ({ ok: true, claude: { found: true, registered: true, current: true } }), disconnectClaude: async () => ({ ok: true }), reveal: () => {}, tryAgain: async () => ({ ok: false }), quit: () => {} };
   }
   if (!gr) { document.body.innerHTML = "<p style='padding:30px'>Open this from Grow Reviewer.</p>"; return; }
   const first = () => S.mode !== "settings";
@@ -126,13 +134,25 @@ td.loc{font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);max-width:230
     const c = S.claude || {}, st = $("#claudeState");
     show($("#claudeRow"), first() && c.found && !(c.registered && c.current)); show($("#claudeBtns"), !first() && c.found);
     $("#cClaude").classList.toggle("done", !!(c.registered && c.current));
-    $("#claudeTag").textContent = c.registered && c.current ? "Connected" : "Recommended"; $("#claudeTag").className = "tag" + (c.registered && c.current ? " ok" : "");
+    $("#claudeTag").textContent = c.registered && c.current ? "Connected" : "Optional"; $("#claudeTag").className = "tag" + (c.registered && c.current ? " ok" : "");
     if (!c.found) note(st, "Claude Code wasn't found on this Mac. Install the Claude app (or Claude Code), open it once, then connect from Settings. You can continue without it.", "warn");
     else if (c.registered && c.current) note(st, "Connected. Open a new Claude Code chat and the grow-reviewer tools are there.", "ok");
     else if (c.registered) note(st, "Connected, but pointing at an older copy of the app. Reconnect to fix it.", "warn");
     else note(st, first() ? "" : "Not connected yet.", first() ? "" : "warn");
     $("#bClaude").textContent = c.registered ? "Reconnect Claude Code" : "Connect Claude Code"; show($("#bClaudeOff"), !!c.registered);
     if (!S.claude.packaged) note(st, "Claude Code connects from the installed Grow Reviewer app (not from a development run).", "warn");
+  }
+  function paintDesktop() {
+    const d = S.desktop || {}, st = $("#deskState"), ok = !!(d.registered && d.current);
+    show($("#deskRow"), first() && d.found && !ok); show($("#deskBtns"), !first() && d.found);
+    $("#cDesktop").classList.toggle("done", ok); $("#deskTag").textContent = ok ? "Connected" : "Recommended"; $("#deskTag").className = "tag" + (ok ? " ok" : "");
+    if (!d.found) note(st, "The Claude app wasn't found on this Mac. Install it from claude.ai/download and open it once, then connect from Settings. You can continue without it.", "warn");
+    else if (d.unreadable) note(st, "Claude's settings file couldn't be read, so nothing was changed.", "warn");
+    else if (ok) note(st, "Connected. Quit the Claude app completely (Cmd+Q) and open it again, then start a new chat: Grow Reviewer is in the tools menu. Ask it: \u201cshow my review notes\u201d.", "ok");
+    else if (d.registered) note(st, "Connected, but pointing at an older copy of the app. Reconnect to fix it.", "warn");
+    else note(st, first() ? "" : "Not connected yet.", first() ? "" : "warn");
+    $("#bDesk").textContent = d.registered ? "Reconnect the Claude app" : "Connect the Claude app"; show($("#bDeskOff"), !!d.registered);
+    if (d.found && !d.packaged) note(st, "The Claude app connects from the installed Grow Reviewer app (not from a development run).", "warn");
   }
   function paintProjects() {
     show($("#cProjects"), !first()); if (first()) return;
@@ -165,7 +185,7 @@ td.loc{font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);max-width:230
     if (w.signedIn) note($("#wakeMsg"), w.autoWake ? "Ready. Notes you send will reach the right Claude chat, even a closed one." : "Signed in. Turn the switch on to use it.", w.autoWake ? "ok" : "");
     else note($("#wakeMsg"), "Not signed in yet. Press Sign in, finish in the window and browser that open, then come back and check again.", w.autoWake ? "warn" : "");
   }
-  function paint() { paintTop(); paintFolder(); paintClaude(); paintWake(); paintTeam(); paintProjects(); }
+  function paint() { paintTop(); paintFolder(); paintDesktop(); paintClaude(); paintWake(); paintTeam(); paintProjects(); }
   async function refresh() { S = await gr.state(); if (!first()) { try { S.team = await gr.globalState(); } catch { S.team = null; } try { S.wake = await gr.wakeState(); } catch { S.wake = null; } } paint(); }
 
   $("#bChoose").onclick = async () => {
@@ -196,6 +216,8 @@ td.loc{font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);max-width:230
   $("#bTeam").onclick = async () => { const f = await gr.choose("global"); if (!f) return; $("#bTeam").disabled = true; note($("#teamMsg"), "Looking inside the folder…", ""); const r = await gr.setGlobal(f); $("#bTeam").disabled = false; if (r && r.error) note($("#teamMsg"), r.error, "bad"); else await refresh(); };
   $("#bTeamOff").onclick = async () => { await gr.setGlobal(""); await refresh(); };
   $("#bClaude").onclick = async () => { $("#bClaude").disabled = true; const r = await gr.connectClaude(); $("#bClaude").disabled = false; S.claude = r.claude || S.claude; if (!r.ok) note($("#claudeState"), r.error || "Couldn't connect.", "bad"); else paintClaude(); };
+  $("#bDesk").onclick = async () => { $("#bDesk").disabled = true; const r = await gr.connectDesktop(); $("#bDesk").disabled = false; S.desktop = r.desktop || S.desktop; if (!r.ok) note($("#deskState"), r.error || "Couldn't connect.", "bad"); else paintDesktop(); };
+  $("#bDeskOff").onclick = async () => { const r = await gr.disconnectDesktop(); if (r && r.desktop) S.desktop = r.desktop; paintDesktop(); };
   $("#bClaudeOff").onclick = async () => { await gr.disconnectClaude(); await refresh(); };
   $("#bQuit").onclick = () => gr.quit();
   $("#bGo").onclick = async () => {
@@ -204,7 +226,7 @@ td.loc{font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);max-width:230
     if (S.missing && !picked) { const r = await gr.tryAgain(); if (!r.ok) note($("#folderMsg"), "Still not there. Connect the drive, or choose another folder.", "bad"); return; }
     if (!picked) { note($("#folderMsg"), "Choose the folder first. Grow Reviewer needs somewhere to save your projects, so it can't open without one.", "bad"); $("#cFolder").scrollIntoView({ behavior: "smooth" }); return; }
     busy = true; $("#bGo").disabled = true; $("#bGo").textContent = "Setting up…";
-    const r = await gr.finish({ workspace: picked, linkLegacy: !$("#legacy").classList.contains("hidden") && $("#legacyChk").checked, connectClaude: !$("#claudeRow").classList.contains("hidden") && $("#claudeChk").checked });
+    const r = await gr.finish({ workspace: picked, linkLegacy: !$("#legacy").classList.contains("hidden") && $("#legacyChk").checked, connectClaude: !$("#claudeRow").classList.contains("hidden") && $("#claudeChk").checked, connectDesktop: !$("#deskRow").classList.contains("hidden") && $("#deskChk").checked });
     if (r && r.ok === false) { busy = false; $("#bGo").disabled = false; $("#bGo").textContent = "Open Grow Reviewer"; note($("#folderMsg"), r.error || "That folder can't be used. Choose another.", "bad"); }
   };
   refresh();

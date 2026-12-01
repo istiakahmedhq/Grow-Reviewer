@@ -41,6 +41,11 @@ Claude's editing tools are separate from the app: `ffmpeg` and `python3` (the ap
   screen says so (Try Again / choose another) instead of starting empty.
 - **Each video = one folder** in `<workspace>/projects/<id>/`: `versions/`, `original/`, `attachments/`, `drawings/`, notes, `PROJECT.md` (what it is, every
   version, every round of notes, what Claude did) and `project-log.md`. It is self-contained: copy it to another disk and choose that folder again.
+- **Claude app (chat):** for people whose Claude can't touch their computer (e.g. a Team plan with computer access off). `claude-desktop-connect.js` adds a local
+  connector `grow-reviewer` to Claude's own `~/Library/Application Support/Claude/claude_desktop_config.json` (everything else in that file is kept; a copy is saved once as
+  `.grow-reviewer-backup`). It runs the same `mcp-bridge.js`, so Claude gets ONLY Grow Reviewer's tools: no files, no terminal. Offered (ticked) in first-run setup, buttons in Settings;
+  re-pointed automatically if the app moves or updates. Claude must be restarted (Cmd+Q) once after connecting. A chat can read and answer notes; applying them to the video
+  still needs a Claude that can run ffmpeg (Claude Code / Cowork).
 - **Claude Code:** the app asks once ("Connect Grow Reviewer to Claude Code?") and runs `claude mcp add --scope user grow-reviewer ...`. Claude Code then
   starts `~/.claude/skills/edit-review/scripts/mcp-bridge.js` (run by the app's own runtime, no Node needed), which opens the app if it isn't running.
   Tools: projects, project, notes, reply, log, preview_settings, register. Remove with `claude mcp remove grow-reviewer`.
