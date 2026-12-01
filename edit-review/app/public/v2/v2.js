@@ -53,6 +53,7 @@ function parseEnd(v, t) {
 const uid = () => "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const dur = () => (S.man && S.man.duration) || 1;
+const noteEvIds = n => Array.isArray(n.eventIds) && n.eventIds.length ? n.eventIds.filter(x => typeof x === "string") : n.eventId ? [n.eventId] : [];
 const openNotes = () => S.notes.filter(n => n.status !== "done");
 const ago = ms => { const s = (Date.now() - ms) / 1000; if (s < 90) return "just now"; if (s < 3600) return Math.round(s / 60) + " min ago"; if (s < 86400) return Math.round(s / 3600) + " h ago"; return Math.round(s / 86400) + " d ago"; };
 async function api(p, opt) {
@@ -258,7 +259,7 @@ function buildLanes() {
   $("#legend").innerHTML = types.map(k => `<span><i class="dot" style="background:${COL(k)}"></i>${NAME(k)}</span>`).join("");
 }
 // timeline height: every lane (My notes is the last) when there's room, at most ~40% of the frame; recomputed when the frame resizes
-function sizeTimeline() { if (USER.tlH) { document.documentElement.style.setProperty("--tlH", Math.max(90, Math.min(USER.tlH, Math.round(innerHeight * 0.75))) + "px"); return; } const need = 39 + 23 + (S.laneN || 3) * 24 + 14; document.documentElement.style.setProperty("--tlH", Math.min(need, Math.max(150, Math.round(innerHeight * 0.4))) + "px"); }
+function sizeTimeline() { if (USER.tlH) { document.documentElement.style.setProperty("--tlH", Math.max(90, Math.min(USER.tlH, Math.round(innerHeight * 0.75))) + "px"); return; } const need = 39 + 39 + (S.laneN || 3) * 24 + 14; document.documentElement.style.setProperty("--tlH", Math.min(need, Math.max(150, Math.round(innerHeight * 0.4))) + "px"); }
 // ---------- drag to resize (like Premiere / After Effects): the timeline's height and the notes panel's width, remembered on this computer ----------
 var USER = (() => { try { const u = JSON.parse(localStorage.getItem("rv-sizes") || "{}"); return { tlH: +u.tlH || 0, panelW: +u.panelW || 0 }; } catch { return { tlH: 0, panelW: 0 }; } })();
 const keepSizes = () => { try { localStorage.setItem("rv-sizes", JSON.stringify(USER)); } catch {} };
@@ -294,7 +295,7 @@ function renderTimeline() {
   for (const k in frag) { const l = lane(k); if (l) l.innerHTML = frag[k].join(""); }
   $$("#lanes .ev[data-id]").forEach(d => d.onmousedown = ev => { ev.stopPropagation(); selectEvent(d.dataset.id, true); });
   $$("#lanes .pin").forEach(d => d.onmousedown = ev => { ev.stopPropagation(); const n = S.notes.find(x => x.id === d.dataset.nid); seek(n.t); setTab("notes"); if (n.status === "done" && S.filter === "open") setFilter("all"); flash(n.id); });
-  placePlayhead();
+  placePlayhead(); placeRange(); markRangeEvs();
 }
 function placePlayhead() { $("#playhead").style.left = video.currentTime * S.pps + "px"; }
 function follow() { const sc = $("#tlScroll"), x = video.currentTime * S.pps; if (x < sc.scrollLeft + 30 || x > sc.scrollLeft + sc.clientWidth - 60) sc.scrollLeft = Math.max(0, x - sc.clientWidth * 0.25); }
@@ -308,6 +309,90 @@ let scrubbing = false;
 $("#ruler").addEventListener("mousedown", e => { scrubbing = true; seek(timeAt(e)); });
 window.addEventListener("mousemove", e => { if (scrubbing) seek(timeAt(e)); });
 window.addEventListener("mouseup", () => scrubbing = false);
+
+// ---------- A to B selection (like In / Out in Premiere) ----------
+// Click the strip under the ruler: a marker drops there and splits into A and B. Drag either end, or the bar, to move it. Everything on the
+// timeline that overlaps the stretch (text, graphics, B-roll...) is ticked in the note, and the note is saved with all of it.
+S.rng = null; S.evIds = new Set(); S.evTouched = false;
+const RMIN = 0.2;
+const rangeEvents = (a, b) => S.man.events.filter(e => e.type !== "music" && e.t0 < b && e.t1 > a);
+function snapT(t, e) {                                                         // stick to the edges of edits and the playhead when close (Alt: off)
+  if (e && e.altKey) return t; const px = 8 / S.pps; let best = t, d = px;
+  const pts = [video.currentTime, ...S.man.events.flatMap(x => [x.t0, x.t1])];
+  for (const q of pts) if (Math.abs(q - t) < d) { d = Math.abs(q - t); best = q; }
+  return best;
+}
+function placeRange() {
+  const r = $("#rng"), on = !!S.rng; r.classList.toggle("hidden", !on); document.body.classList.toggle("hasRng", on);
+  if (!on) return;
+  r.style.left = S.rng.a * S.pps + "px"; r.style.width = Math.max(2, (S.rng.b - S.rng.a) * S.pps) + "px";
+  $("#rLabel").textContent = `${fmt1(S.rng.a)} → ${fmt1(S.rng.b)}  (${(Math.round((S.rng.b - S.rng.a) * 10) / 10)}s)`;
+}
+function markRangeEvs() { $$("#lanes .ev[data-id]").forEach(d => d.classList.toggle("inrng", !!S.rng && S.evIds.has(d.dataset.id))); }
+function renderRangeEvs() {
+  const box = $("#cRangeEvs"); if (!S.rng) { box.classList.add("hidden"); box.innerHTML = ""; return; }
+  const inR = rangeEvents(S.rng.a, S.rng.b), ids = new Set(inR.map(e => e.id));
+  const extra = [...S.evIds].map(id => S.man.events.find(e => e.id === id)).filter(e => e && !ids.has(e.id));   // ticked earlier, now outside the stretch
+  const list = [...inR, ...extra];
+  box.classList.remove("hidden");
+  box.innerHTML = `<div class="reHead"><b>${list.length ? `Edit these (${S.evIds.size} of ${list.length})` : "Nothing from the edit is in this stretch"}</b>` + (list.length ? `<button type="button" data-all="1">All</button><button type="button" data-all="0">None</button>` : "") + `</div>` +
+    list.map(e => `<label><input type="checkbox" data-id="${esc(e.id)}" ${S.evIds.has(e.id) ? "checked" : ""}><i class="dot" style="background:${COL(e.type)}"></i><span title="${esc(e.text || "")}">${fmt(e.t0)} · ${esc(NAME(e.type))}: ${esc((e.text || "").slice(0, 60))}</span></label>`).join("");
+  $$("#cRangeEvs input").forEach(c => c.onchange = () => { S.evTouched = true; c.checked ? S.evIds.add(c.dataset.id) : S.evIds.delete(c.dataset.id); markRangeEvs(); renderRangeEvs(); saveDraft(); });
+  $$("#cRangeEvs [data-all]").forEach(b => b.onclick = () => { S.evTouched = true; S.evIds = new Set(b.dataset.all === "1" ? list.map(e => e.id) : []); markRangeEvs(); renderRangeEvs(); saveDraft(); });
+}
+// set A and B. Opens a note at A (the video follows the handle you drag), and the "to" box shows B
+function setRange(a, b, o) {
+  o = o || {}; a = Math.max(0, Math.min(dur(), a)); b = Math.max(0, Math.min(dur(), b)); if (b < a) [a, b] = [b, a];
+  if (b - a < RMIN) { if (a + RMIN <= dur()) b = a + RMIN; else a = Math.max(0, b - RMIN); }
+  a = Math.round(a * 100) / 100; b = Math.round(b * 100) / 100;
+  S.rng = { a, b };
+  if (!S.locked) { S.locked = true; $("#composer").classList.add("active"); $("#cActions").classList.remove("hidden"); video.pause(); setTab("notes"); }
+  S.noteT = a; $("#cTime").textContent = fmt(a); $("#cEnd").value = fmt1(b); endErr("");
+  if (!S.evTouched) S.evIds = new Set(rangeEvents(a, b).map(e => e.id));
+  if (!S.evPicked) { eventOptions("", a); $("#cHint").textContent = ""; }
+  placeRange(); renderRangeEvs(); markRangeEvs();
+  if (o.seek != null) seek(o.seek);
+  saveDraft();
+}
+function clearRange() { S.rng = null; S.evIds = new Set(); S.evTouched = false; placeRange(); renderRangeEvs(); markRangeEvs(); }
+// the "to" box or the E key changed B by hand: the bar follows
+function syncRangeFromFields() {
+  if (!S.locked || S.noteT == null) return;
+  const r = parseEnd($("#cEnd").value, S.noteT);
+  if (!$("#cEnd").value.trim()) return clearRange();
+  if (!r.err && r.t1 != null) { S.rng = { a: S.noteT, b: r.t1 }; if (!S.evTouched) S.evIds = new Set(rangeEvents(S.noteT, r.t1).map(e => e.id)); placeRange(); renderRangeEvs(); markRangeEvs(); }
+}
+let rdrag = null;
+function rStart(e, mode) {
+  if (e.button) return; e.preventDefault(); e.stopPropagation();
+  rdrag = { mode, x0: timeAt(e), cx: e.clientX, moved: false, a: S.rng ? S.rng.a : 0, b: S.rng ? S.rng.b : 0 };
+  document.body.classList.add("resizing");
+}
+$("#rangeBar").addEventListener("mousedown", e => { if (e.target === $("#rangeBar") || e.target.id === "rangeHint") rStart(e, "new"); });
+$("#rng .rh.a").addEventListener("mousedown", e => rStart(e, "a"));
+$("#rng .rh.b").addEventListener("mousedown", e => rStart(e, "b"));
+$("#rng .rbar").addEventListener("mousedown", e => { if (e.target.id !== "rClear") rStart(e, "move"); });
+$("#rClear").onclick = () => { $("#cEnd").value = ""; clearRange(); saveDraft(); };
+window.addEventListener("mousemove", e => {
+  if (!rdrag) return; const d = rdrag, t = timeAt(e);
+  if (d.mode === "new") {
+    if (!d.moved && Math.abs(e.clientX - d.cx) < 4) return; d.moved = true;
+    const A = snapT(d.x0, e), B = snapT(t, e); setRange(Math.min(A, B), Math.max(A, B), { seek: B });
+  } else if (d.mode === "a") { const a = Math.min(snapT(t, e), d.b - RMIN); setRange(a, d.b, { seek: Math.max(0, a) }); }
+  else if (d.mode === "b") { const b = Math.max(snapT(t, e), d.a + RMIN); setRange(d.a, b, { seek: Math.min(dur(), b) }); }
+  else if (d.mode === "move") {
+    const len = d.b - d.a; let a = d.a + (t - d.x0); a = Math.max(0, Math.min(dur() - len, a)); const s = snapT(a, e), s2 = snapT(a + len, e) - len;
+    a = Math.abs(s - a) <= Math.abs(s2 - a) ? s : s2; a = Math.max(0, Math.min(dur() - len, a)); setRange(a, a + len, { seek: a });
+  }
+});
+window.addEventListener("mouseup", e => {
+  if (!rdrag) return; const d = rdrag; rdrag = null; document.body.classList.remove("resizing");
+  if (d.mode === "new" && !d.moved) {                                           // a click: drop the marker, which splits into A and B (a default stretch)
+    const len = Math.max(1, Math.min(5, dur() * 0.1)), a = Math.max(0, Math.min(snapT(d.x0, e), dur() - len));
+    setRange(a, a + len, { seek: a });
+  }
+  setTimeout(() => $("#cText").focus(), 0);
+});
 
 // ---------- playback ----------
 function seek(t) { video.currentTime = Math.max(0, Math.min(dur(), t)); tick(); }
@@ -578,7 +663,7 @@ $("#cEvent").onchange = () => { S.evPicked = true; S.autoSel = null; $("#cHint")
 function lock() { if (S.locked) return; S.locked = true; S.noteT = video.currentTime; video.pause(); $("#composer").classList.add("active"); $("#cActions").classList.remove("hidden"); }
 function resetComposer(keepDraft) {
   S.locked = false; S.editingId = null; S.tag = null; S.evPicked = false; S.autoSel = null; S.noteT = null; buildTags();
-  $("#cText").value = ""; $("#cEnd").value = ""; endErr(""); $("#composer").classList.remove("active"); $("#cActions").classList.add("hidden");
+  $("#cText").value = ""; $("#cEnd").value = ""; endErr(""); $("#composer").classList.remove("active"); $("#cActions").classList.add("hidden"); clearRange();
   S.att = []; renderAtt(); S.presets = []; renderPresetChip(); renderAnimTab();
   pickEvent(video.currentTime); $("#cTime").textContent = fmt(video.currentTime); autosize(); if (!keepDraft) clearDraft();
   if (window.INK) INK.reset();
@@ -589,7 +674,7 @@ const draftKey = () => "rv-draft:" + BASE + ":" + S.id + ":" + (V || "");
 function saveDraft() {
   if (!S.id) return;
   try { if (!S.locked || composerEmpty()) return clearDraft();
-    localStorage.setItem(draftKey(), JSON.stringify({ text: $("#cText").value, t: S.noteT, end: $("#cEnd").value, tag: S.tag, eventId: $("#cEvent").value || null, picked: S.evPicked, editingId: S.editingId, att: S.att.filter(a => !a.up), presets: S.presets, at: Date.now() })); } catch {}
+    localStorage.setItem(draftKey(), JSON.stringify({ text: $("#cText").value, t: S.noteT, end: $("#cEnd").value, evIds: [...S.evIds], evTouched: S.evTouched, tag: S.tag, eventId: $("#cEvent").value || null, picked: S.evPicked, editingId: S.editingId, att: S.att.filter(a => !a.up), presets: S.presets, at: Date.now() })); } catch {}
 }
 function clearDraft() { try { if (S.id) localStorage.removeItem(draftKey()); } catch {} }
 function restoreDraft() {
@@ -598,6 +683,7 @@ function restoreDraft() {
   const note = d.editingId && S.notes.find(n => n.id === d.editingId);       // the note being edited (gone since: it comes back as a new note)
   S.locked = false; lock(); S.noteT = Math.max(0, Math.min(dur(), +d.t || 0)); S.editingId = note ? note.id : null;
   $("#cText").value = String(d.text || ""); $("#cEnd").value = String(d.end || ""); S.tag = TAGS.includes(d.tag) ? d.tag : null; buildTags();
+  S.evTouched = !!d.evTouched; S.evIds = new Set(Array.isArray(d.evIds) ? d.evIds : []); syncRangeFromFields(); if (S.rng && !S.evTouched) S.evIds = new Set(rangeEvents(S.rng.a, S.rng.b).map(e => e.id));
   S.evPicked = !!d.picked; eventOptions(d.eventId || "", S.noteT); if (!S.evPicked) pickEvent(S.noteT); else $("#cHint").textContent = "";
   S.att = Array.isArray(d.att) ? d.att.filter(a => a && a.file) : []; renderAtt(); S.presets = notePresets(d).filter(p => p && p.id).map(p => ({ id: p.id, name: p.name })); renderPresetChip(); renderAnimTab();
   $("#cTime").textContent = fmt(S.noteT); setTab("notes"); autosize(); saveDraft();
@@ -610,6 +696,7 @@ function startNote(eventId, note) {
   setTab("notes");
   if (note) {
     S.locked = false; lock(); S.editingId = note.id; S.noteT = note.t; $("#cText").value = note.text; $("#cEnd").value = note.t1 ? fmt1(note.t1) : ""; endErr("");
+    S.evIds = new Set(noteEvIds(note)); S.evTouched = true; syncRangeFromFields();
     S.tag = note.tag && TAGS.includes(note.tag) ? note.tag : null; buildTags(); S.evPicked = true; eventOptions(note.eventId || "", note.t); $("#cHint").textContent = "";
     if (window.INK) INK.load(note.drawing);
     S.att = Array.isArray(note.attachments) ? note.attachments.map(a => ({ ...a })) : []; renderAtt(); S.presets = notePresets(note).filter(p => p && p.id).map(p => ({ ...p })); renderPresetChip(); renderAnimTab();
@@ -642,10 +729,10 @@ function endNow() {
   if (!S.locked) { toast("Press N at the start of the stretch first"); return; }
   const x = video.currentTime;                                                  // a time, not typing: never read as minutes.seconds
   if (x < S.noteT + 0.1) { endErr(`The end has to be after the start (${fmt1(S.noteT)}): play on a little, then press now`); return; }
-  $("#cEnd").value = fmt1(Math.min(x, dur())); endErr(""); saveDraft();
+  $("#cEnd").value = fmt1(Math.min(x, dur())); endErr(""); syncRangeFromFields(); saveDraft();
 }
 $("#cEndNow").onclick = endNow;
-$("#cEnd").addEventListener("change", () => { const r = parseEnd($("#cEnd").value, S.locked && S.noteT != null ? S.noteT : video.currentTime); endErr(r.err || ""); if (!r.err && r.t1 != null) $("#cEnd").value = fmt1(r.t1); saveDraft(); });
+$("#cEnd").addEventListener("change", () => { const r = parseEnd($("#cEnd").value, S.locked && S.noteT != null ? S.noteT : video.currentTime); endErr(r.err || ""); if (!r.err && r.t1 != null) $("#cEnd").value = fmt1(r.t1); syncRangeFromFields(); saveDraft(); });
 $("#cEnd").addEventListener("input", () => saveDraft());
 $("#composer").onsubmit = e => {
   e.preventDefault(); const dr = window.INK ? INK.get() : null; let text = $("#cText").value.trim();
@@ -658,15 +745,15 @@ $("#composer").onsubmit = e => {
   if (!text) { $("#cText").focus(); return; }
   const t = S.locked && S.noteT != null ? S.noteT : video.currentTime, end = parseEnd($("#cEnd").value, t);
   if (end.err) { endErr(end.err); $("#cEnd").focus(); return; }
-  const ev = $("#cEvent").value || null, tag = S.tag || "Other", now = new Date().toISOString();
+  const ids = S.rng ? [...S.evIds].filter(id => S.man.events.some(e => e.id === id)) : [], ev = ids.length ? ids[0] : ($("#cEvent").value || null), tag = S.tag || "Other", now = new Date().toISOString();
   let n = S.editingId && S.notes.find(x => x.id === S.editingId), reopened = false;
   if (n) {
     // a note Claude already finished, now asking for something else: it goes back to Claude as open (its old reply stays, marked as before the change)
-    const moved = n.text !== text || Math.abs((+n.t || 0) - t) > 0.001 || (n.t1 || null) !== (end.t1 || null) || (n.tag || "Other") !== tag || (n.eventId || null) !== ev || notePresets(n).map(p => p.id).join("+") !== pre.map(p => p.id).join("+");
+    const moved = n.text !== text || Math.abs((+n.t || 0) - t) > 0.001 || (n.t1 || null) !== (end.t1 || null) || (n.tag || "Other") !== tag || (n.eventId || null) !== ev || noteEvIds(n).join("+") !== ids.join("+") || notePresets(n).map(p => p.id).join("+") !== pre.map(p => p.id).join("+");
     const drMoved = JSON.stringify(n.drawing || null) !== JSON.stringify(dr) || JSON.stringify((n.attachments || []).map(a => a.file + "|" + (a.use || "auto"))) !== JSON.stringify(att.map(a => a.file + "|" + a.use));
-    reopened = (moved || drMoved) && n.status === "done"; Object.assign(n, { t, t1: end.t1, text, tag, eventId: ev, updatedAt: now, drawing: dr, attachments: att, presets: pre, preset: null }, reopened ? { status: "open" } : {});
+    reopened = (moved || drMoved) && n.status === "done"; Object.assign(n, { t, t1: end.t1, text, tag, eventId: ev, eventIds: ids, updatedAt: now, drawing: dr, attachments: att, presets: pre, preset: null }, reopened ? { status: "open" } : {});
   }
-  else S.notes.push(n = Object.assign({ id: S.editingId || uid(), t, t1: end.t1, text, tag, eventId: ev, status: "open", created: now, updatedAt: now, drawing: dr, attachments: att, presets: pre }, V ? { version: V } : {}));
+  else S.notes.push(n = Object.assign({ id: S.editingId || uid(), t, t1: end.t1, text, tag, eventId: ev, eventIds: ids, status: "open", created: now, updatedAt: now, drawing: dr, attachments: att, presets: pre }, V ? { version: V } : {}));
   const wasEdit = !!S.editingId; resetComposer(); $("#cText").blur(); changed(reopened ? "Note updated: open again for Claude" : wasEdit ? "Note updated" : "Note saved", n.id); renderAll();
 };
 
@@ -675,7 +762,7 @@ $("#composer").onsubmit = e => {
 // back, so Claude's replies and done marks on it can't be undone by a save. The server merges by id when it can (PUT {notes, deleted} -> {ok, notes});
 // an older one keeps exactly the list it gets, so then the file is read first and only the dirty notes are merged into it. "Saved" only shows once
 // the server said ok; dirty notes are kept in this browser and sent again until they land. Polls never replace notes that aren't saved yet.
-const ts = s => Date.parse(s || "") || 0, CLIENT = ["text", "t", "t1", "tag", "eventId", "version", "status", "updatedAt", "drawing", "attachments", "preset", "presets"];
+const ts = s => Date.parse(s || "") || 0, CLIENT = ["text", "t", "t1", "tag", "eventId", "eventIds", "version", "status", "updatedAt", "drawing", "attachments", "preset", "presets"];
 const own = n => !V || !n.version || n.version === V;
 function setNotes(list) { list = (list || []).filter(n => n && n.id && !S.deleted.has(n.id)); S.notes = list.filter(own); S.other = list.filter(n => !own(n)); }
 const allNotes = () => [...S.notes, ...S.other], dirtyNotes = () => allNotes().filter(n => S.dirty.has(n.id));
@@ -781,7 +868,7 @@ async function pollNotes() {
     }
     if (d.approval && (d.approval.status || "preview") !== ((S.approval || {}).status || "preview")) { S.approval = d.approval; renderStatus(); if (!EMBED) refreshList(); }   // e.g. the final is delivered
     fromServer(fresh);
-    const sig = a => JSON.stringify(a.map(n => [n.id, n.status, n.reply || "", n.text, n.t, n.t1, n.tag, n.eventId, n.updatedAt || "", (n.attachments || []).length, notePresets(n).map(p => p.id).join("+")]));
+    const sig = a => JSON.stringify(a.map(n => [n.id, n.status, n.reply || "", n.text, n.t, n.t1, n.tag, n.eventId, noteEvIds(n).join("+"), n.updatedAt || "", (n.attachments || []).length, notePresets(n).map(p => p.id).join("+")]));
     if (sig(fresh.filter(own)) !== sig(S.notes)) { setNotes(fresh); renderNotes(); renderTimeline(); tellHost(); }
   } catch {}
 }
@@ -797,12 +884,12 @@ function renderNotes() {
   const n = openNotes().length; $("#noteCount").textContent = n; $("#noteCount").classList.toggle("hot", n > 0);
   const list = S.notes.filter(x => S.filter === "all" || (S.filter === "open" ? x.status !== "done" : x.status === "done")).sort((a, b) => a.t - b.t);
   $("#noteList").innerHTML = list.length ? list.map(x => {
-    const e = x.eventId && S.man.events.find(y => y.id === x.eventId), ask = S.confirmDel === x.id;
+    const evs = noteEvIds(x).map(i => S.man.events.find(y => y.id === i)).filter(Boolean), ask = S.confirmDel === x.id;
     const before = x.status !== "done" && ts(x.repliedAt) && ts(x.repliedAt) < ts(x.updatedAt);   // Claude's reply came before the creator changed the note
     const fresh = !(renderNotes.seen || (renderNotes.seen = new Set())).has(x.id + S.filter); renderNotes.seen.add(x.id + S.filter);   // only new notes slide in
     return `<div class="note ${fresh ? "enter" : ""} ${x.status === "done" ? "done" : ""} ${ask ? "asking" : ""}" data-id="${esc(x.id)}">
       <div class="nTop"><button class="timePill" data-seek="${x.t}">${!x.t1 ? fmt(x.t) : fmt(x.t) === fmt(x.t1) ? fmt1(x.t) + "–" + fmt1(x.t1) : fmt(x.t) + "–" + fmt(x.t1)}</button>${x.tag && x.tag !== "Other" ? `<span class="nTag">${esc(x.tag)}</span>` : ""}${x.status === "done" ? `<span class="nTag" style="color:var(--ok)">Done</span>` : ""}${x.drawing ? `<button class="nDraw" data-draw="${esc(x.id)}" title="Show the drawing on the frame">✎ drawing</button>` : ""}</div>
-      ${e ? `<div class="nOn"><i class="dot" style="background:${COL(e.type)}"></i>${esc(NAME(e.type))}: ${esc((e.text || "").slice(0, 60))}</div>` : ""}
+      ${evs.slice(0, 6).map(e => `<div class="nOn"><i class="dot" style="background:${COL(e.type)}"></i>${esc(NAME(e.type))}: ${esc((e.text || "").slice(0, 60))}</div>`).join("")}${evs.length > 6 ? `<div class="nOn">+ ${evs.length - 6} more</div>` : ""}
       <div class="nTxt">${esc(x.text)}</div>${presetNoteHTML(x)}${Array.isArray(x.attachments) && x.attachments.length ? `<div class="attList">${attHTML(x.attachments, false)}</div>` : ""}${x.reply ? `<div class="reply ${before ? "old" : ""}"><b>${before ? "Claude, before your change:" : "Claude:"}</b> ${esc(x.reply)}</div>` : ""}
       ${ask ? `<div class="nAsk"><span>Delete this note?</span><button data-act="delYes" class="danger">Delete</button><button data-act="delNo">Keep it</button></div>`
         : `<div class="nActs"><button data-act="done">${x.status === "done" ? "Reopen" : "Done"}</button><button data-act="edit">Edit</button><button data-act="del">Delete</button></div>`}</div>`;
@@ -875,6 +962,7 @@ window.addEventListener("keydown", e => {
   else if (e.key === ",") stepFrame(-1); else if (e.key === ".") stepFrame(1);
   else if (k === "n") { e.preventDefault(); startNote(); }
   else if (k === "e") { e.preventDefault(); endNow(); }
+  else if (k === "i") { e.preventDefault(); const a = video.currentTime, len = Math.max(1, Math.min(5, dur() * 0.1)); setRange(a, Math.min(dur(), a + len)); $("#cText").focus(); }
   else if (k === "c") setCompare(!S.cmp);
   else if (k === "o") { const ok = S.man.media || {}; const v = S.version === "edited" ? "original" : "edited"; if (ok[v]) setVersion(v); }
   else if (e.key === "[") { const p = [...S.man.events].reverse().find(x => x.t0 < video.currentTime - 0.4); if (p) selectEvent(p.id, true); }

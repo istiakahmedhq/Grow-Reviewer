@@ -147,14 +147,27 @@ if a.status:
     ap_ = rj("approval.json", {"status": "preview"}); ap_ = ap_ if isinstance(ap_, dict) else {}
     notes = read_notes() or []; op = sorted((n for n in notes if n.get("status") != "done"), key=lambda n: num(n.get("t"), 0))
     print(json.dumps(dict(status=ap_.get("status"), applyToBatch=ap_.get("applyToBatch", False), openNotes=len(op), at=ap_.get("at"),
-                          notes=[dict({k: n[k] for k in ("id", "t", "t1", "tag", "eventId", "text", "reply") if n.get(k) not in (None, "")}, **({"drawing": "yes - run note_drawings.py --id " + a.id + " to see it on the frame"} if n.get("drawing") else {}),
+                          notes=[dict({k: n[k] for k in ("id", "t", "t1", "tag", "eventId", "eventIds", "text", "reply") if n.get(k) not in (None, "")}, **({"drawing": "yes - run note_drawings.py --id " + a.id + " to see it on the frame"} if n.get("drawing") else {}),
                                      **({"animationPresets": [dict(name=pr["name"], category=pr["category"], breakdown=pr["breakdown"], hasBreakdown=pr["has"], preview=pr["preview"]) for pr in (preset_info(x.get("id"), a.home) for x in ([y for y in n["presets"] if isinstance(y, dict)] if isinstance(n.get("presets"), list) else [n["preset"]] if isinstance(n.get("preset"), dict) else [])) if pr]} if (isinstance(n.get("presets"), list) and n["presets"]) or isinstance(n.get("preset"), dict) else {}),
                                      **({"attachments": [dict(kind=x.get("kind", "file"), use=x.get("use") if x.get("use") in ("exact", "reference") else "auto", name=x.get("name"), path=os.path.join(d, "attachments", x["file"])) for x in n["attachments"] if isinstance(x, dict) and isinstance(x.get("file"), str) and re.fullmatch(r"[\w.-]+", x["file"])]} if isinstance(n.get("attachments"), list) and n["attachments"] else {})) for n in op]), ensure_ascii=False))
     sys.exit(0)
 if a.mark_final:
     if not os.path.isfile(os.path.join(d, "manifest.json")): sys.exit(f"no video {a.id!r} in {a.home} (register its preview first)")
-    m = rj("manifest.json", {}); m["finalPath"] = os.path.abspath(a.mark_final); wj("manifest.json", m); wj("approval.json", {"status": "final", "at": utc()}); touch("Final render saved: " + os.path.abspath(a.mark_final))
-    print("marked final:", m["finalPath"]); sys.exit(0)
+    src = os.path.abspath(a.mark_final); m = rj("manifest.json", {}); m["finalPath"] = src; saved = False
+    # keep the final with the project (a copy in <project>/final/; an instant clone on the same disk), unless the disk is too full: then only its place is recorded
+    if os.path.isfile(src):
+        fd = os.path.join(d, "final"); dst = os.path.join(fd, os.path.basename(src)); os.makedirs(fd, exist_ok=True)
+        if os.path.abspath(src) == os.path.abspath(dst): saved = True
+        elif shutil.disk_usage(fd).free < os.path.getsize(src) * 1.1 + (64 << 20): print(f"warning: not enough free space in {fd} to keep a copy of the final; its place is recorded instead", file=sys.stderr)
+        else:
+            try:
+                if subprocess.run(["cp", "-c", src, dst], capture_output=True).returncode != 0: shutil.copy2(src, dst)      # cp -c: an APFS clone (no extra space), else a normal copy
+                saved = True
+            except OSError as e: print(f"warning: couldn't copy the final into the project ({e}); its place is recorded instead", file=sys.stderr)
+        if saved: m["finalPath"] = dst; m["finalSource"] = src
+    else: print(f"warning: {src} isn't a file; recorded as it is", file=sys.stderr)
+    wj("manifest.json", m); wj("approval.json", {"status": "final", "at": utc()}); touch("Final render approved and saved: " + m["finalPath"])
+    print(("saved the final in the project: " if saved else "marked final: ") + m["finalPath"]); sys.exit(0)
 if not (a.title and a.preview): ap.error("--title and --preview are required to register")
 
 # ---------- register: read and check everything first, then write (a failed run leaves no half-made video behind) ----------

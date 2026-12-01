@@ -115,6 +115,7 @@
           <select id="cEvent" title="Which edit this note is about"></select>
           <div id="cHint" class="cHint"></div>
         </div>
+        <div id="cRangeEvs" class="rangeEvs hidden"></div>
         <div id="cTags" class="tags"></div>
         <div id="cActions" class="cActions hidden">
           <button type="button" id="cCancel" class="btn ghost">Cancel</button>
@@ -162,7 +163,7 @@
   </div>
   <div class="tlBody">
     <div id="tlLabels"></div>
-    <div id="tlScroll"><div id="tlInner"><div id="ruler"></div><div id="lanes"></div><div id="playhead"></div></div></div>
+    <div id="tlScroll"><div id="tlInner"><div id="ruler"></div><div id="rangeBar" title="Click to drop a marker, or drag to select a stretch (A to B). Drag the ends to adjust. Hold Alt to turn snapping off."><span id="rangeHint">Click or drag here to select a stretch</span></div><div id="lanes"></div><div id="rng" class="hidden"><div class="rbody"></div><div class="rbar" title="Drag to move the whole stretch"><span id="rLabel"></span><button type="button" id="rClear" title="Remove the selection (Esc)">&times;</button></div><div class="rh a" title="Start (A): drag"><i>A</i></div><div class="rh b" title="End (B): drag"><i>B</i></div></div><div id="playhead"></div></div></div>
   </div>
 </section>
 
@@ -187,6 +188,8 @@
     <dt>Space</dt><dd>Play / pause</dd>
     <dt>N</dt><dd>Write a note at this moment</dd>
     <dt>E</dt><dd>End the note's stretch here (after N)</dd>
+    <dt>I</dt><dd>Start a selection (A) at the playhead</dd>
+    <dt>Timeline strip</dt><dd>Click or drag under the ruler to select a stretch A to B, then drag its ends</dd>
     <dt>← →</dt><dd>Back / forward 5 s (Shift 1 s, Alt 30 s)</dd>
     <dt>, .</dt><dd>Step one frame</dd>
     <dt>[ ]</dt><dd>Previous / next edit</dd>

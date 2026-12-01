@@ -86,6 +86,17 @@ ipcMain.handle("gr:setWorkspace", async (e, o = {}) => {   // Settings: use anot
   } catch (err) { return { ok: false, error: `That didn't work: ${err.message}` }; } finally { if (setupWin) setupWin.setProgressBar(-1); }
   writePointer(nw); HOME = nw; await restartServer(); return { ok: true };
 });
+ipcMain.handle("gr:wakeState", async e => {   // can this Mac open a Claude chat for the creator? (Claude Code found, signed in) and is the switch on?
+  if (!fromSetup(e)) return null; const w = await localApi("GET", "/api/wake?fresh=1"), s = await localApi("GET", "/api/settings");
+  return { claudeFound: !!(w && w.claudeFound), signedIn: !!(w && w.signedIn), autoWake: !!(s && s.autoWake) };
+});
+ipcMain.handle("gr:setAutoWake", async (e, on) => { if (!fromSetup(e)) return null; const r = await localApi("PUT", "/api/settings", { autoWake: !!on }); return r ? { autoWake: !!r.autoWake } : { error: "The review server didn't answer." }; });
+ipcMain.handle("gr:claudeSignIn", async (e, o = {}) => {   // a one-click version of the one-time terminal sign-in: a small script that Terminal opens
+  if (!fromSetup(e)) return null; const bin = cc.findClaude(); if (!bin) return { error: "Claude Code wasn't found on this Mac." };
+  const f = path.join(POINTER_DIR, "sign-in-to-claude.command"); fs.mkdirSync(POINTER_DIR, { recursive: true });
+  fs.writeFileSync(f, `#!/bin/bash\nclear\necho "Signing in to Claude, so Grow Reviewer can reach your chats..."\necho\n"${bin.replace(/"/g, '\\"')}" auth login\necho\necho "All done. You can close this window and go back to Grow Reviewer."\nread -n 1 -s -r -p "Press any key to close..."\n`, { mode: 0o755 });
+  if (!o.dry) shell.openPath(f); return { ok: true, file: f };
+});
 ipcMain.handle("gr:globalState", async e => fromSetup(e) ? await localApi("GET", "/api/global?sync=1") : null);
 ipcMain.handle("gr:setGlobal", async (e, p) => {   // the team animations folder: a path, or "" to stop using one
   if (!fromSetup(e)) return null; if (p !== "" && (typeof p !== "string" || !path.isAbsolute(p) || !fs.existsSync(p))) return { error: "That folder isn't available right now." };

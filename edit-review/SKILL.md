@@ -20,7 +20,7 @@ locally (port 4190) and keeps reviews in `~/edit-review/projects/<id>/`. Nothing
 ## Grow Reviewer tools (MCP): use them when you have them
 
 When the `grow-reviewer` MCP is connected you have these tools (named `mcp__grow-reviewer__<tool>`): `projects`, `project`, `notes`, `reply`, `log`,
-`preview_settings`, `register`, `animations`. They do the same as the scripts below and are the smooth way to work; the scripts always work too.
+`preview_settings`, `register`, `final`, `animations`. They do the same as the scripts below and are the smooth way to work; the scripts always work too.
 - **Any video request, first:** call `projects`. If the video already exists, call `project` to catch up (its PROJECT.md: every version, every round of
   notes, what was done, decisions) and continue that project: register new versions with the SAME id (add `adopt` only if the creator wants this chat
   to take over a video made in another chat). New video: pick a NEW id.
@@ -112,7 +112,7 @@ new chat.
      text starts "(use the ... animation exactly" means: copy the preset as it is, with that section's real content. If the line says
      NO BREAKDOWN YET (or `breakdown.md` is empty), break the preview down first (duration, what moves, from -> to values, easing, delays),
      write it as HyperFrames into that `breakdown.md` path so every later use is exact, then apply it.
-   - Open notes / `changes`: apply every open note (map by `eventId`, else whatever is on screen at `t`). Re-render only what changed,
+   - Open notes / `changes`: apply every open note (map by `eventIds` - a creator can select a stretch `t`-`t1` on the timeline and tick several graphics / text / B-roll in it, all of which the note is about - else `eventId`, else whatever is on screen at `t`). Re-render only what changed,
      rebuild the preview, re-register (same id), then answer each handled note with
      `python3 $R/register_review.py --id <id> --reply <note-id> "what you changed, one line"` (the `<note-id>` from
      `--status`; repeat `--reply <note-id> "..."` for several notes in one command). It sets the note's `status` to done
@@ -121,7 +121,7 @@ new chat.
      yourself**: the app and this command both change it under `notes.json.lock` (same folder), so a note the creator adds
      while you work is never lost, and the app keeps your done mark unless the creator edits that note again afterwards.
      Ask before guessing on a vague note. Then back to step 4.
-   - `approved`: render the **final at full quality**, then `register_review.py --id <id> --mark-final /path/final.mp4` and say where it is.
+   - `approved`: render the **final at full quality**, then put it in the project: `register_review.py --id <id> --mark-final /path/final.mp4` (or the `final` tool). It is saved in the project's own `final/` folder; say where it is.
 6. **Approval in the chat counts too** ("approved", "looks good, render it").
 
 ## Batches (the reason to edit from the chat)

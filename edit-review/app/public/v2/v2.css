@@ -171,7 +171,7 @@ mark{background:var(--accent);color:#111;border-radius:3px;padding:0 2px}
 .legend{display:flex;gap:12px;font-size:11.5px;color:var(--muted);overflow:hidden;white-space:nowrap}
 .legend span{display:inline-flex;align-items:center;gap:5px}
 .tlBody{flex:1;display:grid;grid-template-columns:118px minmax(0,1fr);min-height:0}
-#tlLabels{border-right:1px solid var(--line);padding-top:22px;overflow:hidden}
+#tlLabels{border-right:1px solid var(--line);padding-top:38px;overflow:hidden}
 #tlLabels div{height:24px;display:flex;align-items:center;gap:7px;padding:0 12px;font-size:11.5px;color:var(--muted);white-space:nowrap}
 #tlScroll{overflow-x:auto;overflow-y:auto;position:relative;scrollbar-width:thin;scrollbar-color:#333 transparent}
 #tlInner{position:relative;min-height:100%}
@@ -533,3 +533,27 @@ dialog textarea{border-radius:11px;background:rgba(0,0,0,.25)}
 #tabs button .count{margin-left:2px;font-size:10px;padding:0 5px}
 /* an MP4 tile shows its first frame all the time (a GIF shows a drawn first frame); both play on hover */
 .at .th video.live.still{opacity:1;transition:none}
+
+/* ---------- A to B selection on the timeline (like In / Out in Premiere) ---------- */
+#rangeBar{height:16px;position:relative;border-bottom:1px solid var(--line);cursor:crosshair;background:rgba(255,255,255,.02)}
+#rangeHint{position:absolute;left:8px;top:0;line-height:16px;font-size:10px;color:var(--dim);pointer-events:none;white-space:nowrap}
+body.hasRng #rangeHint{display:none}
+#rng{position:absolute;top:0;bottom:0;z-index:4;pointer-events:none}
+#rng.hidden{display:none}
+#rng .rbody{position:absolute;inset:0;background:var(--accentBg);border-left:1px solid var(--accent);border-right:1px solid var(--accent)}
+#rng .rbar{position:absolute;left:0;right:0;top:23px;height:16px;background:var(--accent);color:#06210f;font-size:10px;font-weight:600;line-height:16px;padding:0 14px;overflow:hidden;white-space:nowrap;cursor:grab;pointer-events:auto;border-radius:3px;display:flex;align-items:center;justify-content:space-between;gap:6px}
+#rng .rbar:active{cursor:grabbing}
+#rng .rbar button{all:unset;cursor:pointer;font-size:13px;line-height:1;padding:0 3px;border-radius:3px}
+#rng .rbar button:hover{background:rgba(0,0,0,.2)}
+#rng .rh{position:absolute;top:18px;width:14px;height:24px;margin-left:-7px;background:#fff;border-radius:4px;cursor:ew-resize;pointer-events:auto;box-shadow:0 0 0 1px var(--accent),0 2px 6px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;touch-action:none}
+#rng .rh.a{left:0} #rng .rh.b{left:100%}
+#rng .rh i{font-style:normal;font-size:9px;font-weight:700;color:#06210f}
+#rng .rh:hover{background:var(--accent)}
+.ev.inrng{box-shadow:0 0 0 2px var(--accent);opacity:1;z-index:3}
+.rangeEvs{display:flex;flex-direction:column;gap:3px;margin:6px 0 2px;padding:7px 9px;border:1px solid var(--line);border-radius:9px;max-height:150px;overflow:auto}
+.rangeEvs.hidden{display:none}
+.rangeEvs .reHead{font-size:11px;color:var(--muted);display:flex;gap:8px;align-items:center}
+.rangeEvs .reHead button{all:unset;cursor:pointer;color:var(--accent);font-size:11px}
+.rangeEvs label{display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;min-width:0}
+.rangeEvs label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rangeEvs .dot{flex:none}

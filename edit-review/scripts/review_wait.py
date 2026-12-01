@@ -108,7 +108,9 @@ def press(h):
     man = rd(f"{d}/manifest.json", {}) if d else {}
     ev = {e.get("id"): e for e in (man.get("events") or [] if isinstance(man, dict) else []) if isinstance(e, dict)}
     for n in sorted(notes, key=lambda n: num(n.get("t"))):
-        e = ev.get(n.get("eventId")); on = f" on {e.get('type')} \"{str(e.get('text') or '')[:70]}\"" if e else ""
+        _ids = [i for i in (n.get("eventIds") if isinstance(n.get("eventIds"), list) and n.get("eventIds") else [n.get("eventId")]) if isinstance(i, str)]
+        _es = [ev[i] for i in _ids if i in ev]
+        on = (" on " + "; ".join(f"{e.get('type')} \"{str(e.get('text') or '')[:70]}\"" for e in _es)) if _es else ""
         out.append(f"    [{fmt(n.get('t'))}" + (f"-{fmt(n['t1'])}" if num(n.get("t1")) else "") + f"] note {n.get('id')}{on}: {n.get('text', '')}")
         for _p in ([x for x in n["presets"] if isinstance(x, dict)] if isinstance(n.get("presets"), list) else [n["preset"]] if isinstance(n.get("preset"), dict) else []):
           pr = preset_info(_p.get("id"), HOME)

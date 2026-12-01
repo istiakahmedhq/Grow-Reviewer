@@ -92,7 +92,7 @@ This file is written by Grow Reviewer and kept up to date. Read it first when yo
 - Folder: ${d}
 - Claude chat that owns it: ${man.thread || "(none: made before chats were tracked)"}
 - Preview: ${man.width || "?"}x${man.height || "?"}, ${Math.round((man.duration || 0) * 10) / 10}s, ${man.fps || "?"} fps${man.batch ? ", batch: " + man.batch : ""}
-- Last registered: ${when(man.registeredAt)}${man.finalPath ? "\n- Final render: " + man.finalPath : ""}
+- Last registered: ${when(man.registeredAt)}${man.finalPath ? "\n- Final render (saved in this project): " + man.finalPath : ""}
 
 ## Versions
 ${arr(man.versions).length ? arr(man.versions).map(v => `- ${v.label || v.id} (${when(v.at)}): ${path.join(d, "versions", v.id + ".mp4")}`).join("\n") : "- (only the current preview)"}
@@ -128,6 +128,7 @@ const MCP_TOOLS = [
   { name: "reply", description: "Answer a note after you handled it: marks it done and shows your reply in the app. Reply on EVERY note you handled, one line saying what you changed.", inputSchema: { type: "object", properties: { id: { type: "string" }, note: { type: "string", description: "note id" }, text: { type: "string", description: "what you changed, one line" }, status: { type: "string", enum: ["done", "open"], description: "default done" } }, required: ["id", "note", "text"] } },
   { name: "log", description: "Write down something future chats must know about this video (a decision, a style choice, why something was done). It is saved in the project's own folder and shown in PROJECT.md.", inputSchema: { type: "object", properties: { id: { type: "string" }, entry: { type: "string" } }, required: ["id", "entry"] } },
   { name: "preview_settings", description: "How to render the review PREVIEW (set by the creator in the app): short edge, bitrate, sizes and ffmpeg arguments. Never guess the quality and never ask the creator: read it here.", inputSchema: { type: "object", properties: {} } },
+  { name: "final", description: "After the creator APPROVES a video in the app and you rendered the full-quality final: put it in the project. Saves the file in the project's own final/ folder and marks the project final. Use an absolute path.", inputSchema: { type: "object", properties: { id: { type: "string" }, path: { type: "string", description: "absolute path of the final render" } }, required: ["id", "path"] } },
   { name: "animations", description: "The creator's animation library, by category: motion-graphics, typography (text), b-roll (including how it appears on screen), on-screen. Each entry has the code breakdown path (HyperFrames) and the preview GIF path. Use it when the creator asks for a kind of animation (\"a typography pop-in\") or a note names a preset: read its breakdown and recreate that motion exactly.", inputSchema: { type: "object", properties: { category: { type: "string", enum: ["motion-graphics", "typography", "b-roll", "on-screen"], description: "optional filter" } } } },
   { name: "register", description: "Put a rendered preview in Grow Reviewer for the creator to review (creates the project folder, keeps every version, ties the video to this chat). Use absolute paths. Pass chat_id = the value of $CLAUDE_CODE_SESSION_ID (run: echo $CLAUDE_CODE_SESSION_ID) so notes and approvals come back to this chat. Use a NEW id for a new project; reuse an id to add a new version of the same project. After it, start the background listener: python3 ~/.claude/skills/edit-review/scripts/review_wait.py", inputSchema: { type: "object", properties: { id: { type: "string" }, title: { type: "string" }, preview: { type: "string", description: "absolute path of the 720p preview .mp4" }, original: { type: "string", description: "absolute path of the 720p untouched footage" }, events: { type: "string", description: "absolute path of events.json" }, words: { type: "string", description: "absolute path of words.json" }, batch: { type: "string" }, chat_id: { type: "string" }, adopt: { type: "boolean", description: "take over a video made in another chat (only when the creator says so)" } }, required: ["id", "title", "preview"] } },
 ];
@@ -153,6 +154,7 @@ async function mcpTool(name, a) {
     if (name === "project") { const id = pid(); writeProjectMd(id); return txt(fs.readFileSync(path.join(PROJ, id, "PROJECT.md"), "utf8") + "\n---\n" + brief(id)); }
     if (name === "notes") return txt(brief(pid()));
     if (name === "preview_settings") return txt(specText());
+    if (name === "final") { const id = pid(), f = need("path"); if (!path.isAbsolute(f) || !fs.existsSync(f)) throw new Error('"path" must be an absolute path to an existing file'); const r = await runPy("register_review.py", ["--id", id, "--mark-final", f]); return txt(r.out || "ok", r.code !== 0); }
     if (name === "animations") {
       const L = presetList().filter(x => !a.category || x.category === a.category);
       return txt(L.length ? L.map(x => { let hb = false; try { hb = !!fs.readFileSync(x.breakdownFile, "utf8").trim(); } catch {} return `- ${x.id}: "${x.name}" | ${catLabel(x.category) || "no category"} | ${x.source === "team" ? "team" : x.source === "builtin" ? "starter" : "mine"}${x.description ? " | " + x.description : ""}\n    breakdown: ${hb ? x.breakdownFile : "NONE YET (break the preview down and save it to " + x.breakdownFile + ")"}\n    preview: ${path.join(x.dir, x.media)}`; }).join("\n") : "No animations in the library" + (a.category ? " for that category" : "") + " yet.");
@@ -208,7 +210,7 @@ function claudeSignedIn(bin) {   // the headless `claude` signs in on its own, a
   signedInAt = Date.now(); return signedIn;
 }
 const NOT_SIGNED_IN = "Claude Code isn't signed in for background use. Open Terminal, type claude, and sign in once (/login).";
-const WAKE_TOOLS = "Read,Edit,Write,Glob,Grep,Bash(python3 *),Bash(ffmpeg *),Bash(ffprobe *),Bash(node *),Bash(npx *),Bash(ls *),Bash(cat *),Bash(mkdir *),Bash(cp *),Bash(mv *)";
+const WAKE_TOOLS = "mcp__grow-reviewer,Read,Edit,Write,Glob,Grep,Bash(python3 *),Bash(ffmpeg *),Bash(ffprobe *),Bash(node *),Bash(npx *),Bash(ls *),Bash(cat *),Bash(mkdir *),Bash(cp *),Bash(mv *)";
 function claudeBin() {
   const os_ = require("os"), cands = [process.env.CLAUDE_BIN, path.join(os_.homedir(), ".local/bin/claude"), "/opt/homebrew/bin/claude", "/usr/local/bin/claude", path.join(os_.homedir(), ".claude/local/claude"), path.join(os_.homedir(), ".npm-global/bin/claude")].filter(Boolean);
   try { const base = path.join(os_.homedir(), "Library/Application Support/Claude/claude-code"); for (const v of fs.readdirSync(base).sort().reverse()) { const d = path.join(base, v); for (const w of fs.readdirSync(d)) cands.push(path.join(d, w, "claude.app/Contents/MacOS/claude")); } } catch {}
@@ -368,8 +370,8 @@ function brief(id) {
   let out = `# Review notes: ${man.title || id}\nProject id: ${id}. Notes file: ${path.join(PROJ, id, "notes.json")}\n\n${open.length} open note(s).` +
     (open.length ? ` Answer each one by its id (never edit notes.json): register_review.py --id ${id} --reply <note-id> "what you did"` : "") + `\n\n`;
   open.forEach((n, i) => {
-    const e = n.eventId && ev(n.eventId);
-    out += `${i + 1}. note ${n.id != null && String(n.id).trim() ? n.id : "(no id)"} [${fmt(n.t)}${n.t1 ? "-" + fmt(n.t1) : ""}] (${n.tag || "Other"})${e ? ` on ${e.type} ${e.id}: "${String(e.text || e.label || "").slice(0, 90)}"` : ""}\n   ${String(n.text || "").replace(/\n/g, "\n   ")}\n`;
+    const ids = (Array.isArray(n.eventIds) && n.eventIds.length ? n.eventIds : n.eventId ? [n.eventId] : []).filter(x => typeof x === "string"), es = ids.map(ev).filter(Boolean), e = es[0];
+    out += `${i + 1}. note ${n.id != null && String(n.id).trim() ? n.id : "(no id)"} [${fmt(n.t)}${n.t1 ? "-" + fmt(n.t1) : ""}] (${n.tag || "Other"})${es.length === 1 ? ` on ${e.type} ${e.id}: "${String(e.text || e.label || "").slice(0, 90)}"` : ""}${es.length > 1 ? ` on ${es.length} edits in this stretch: ${es.map(x => `${x.type} ${x.id} "${String(x.text || x.label || "").slice(0, 50)}"`).join("; ")}` : ""}\n   ${String(n.text || "").replace(/\n/g, "\n   ")}\n`;
     for (const np of notePresets(n)) { const pr = presetFind(obj(np).id);
     if (pr) { let hb = false; try { hb = !!fs.readFileSync(pr.breakdownFile, "utf8").trim(); } catch {} out += `   animation preset: ${pr.name}${pr.category ? " [" + catLabel(pr.category) + "]" : ""} -> ${hb ? "breakdown: " + pr.breakdownFile : "NO BREAKDOWN YET (break the preview down, then save it to " + pr.breakdownFile + ")"} | preview: ${path.join(pr.dir, pr.media)}\n`; } }
     for (const a of arr(n.attachments)) { const f = a && attPath(id, a.file); if (f) out += `   attached ${a.kind || "file"} [${useWords(a.use)}]: ${a.name || a.file} -> ${f}\n`; }
@@ -387,7 +389,7 @@ function mergeNotes(disk, incoming, deleted) {
     // a newer edit wins; the same updatedAt is the same edit sent again (a retry), so it changes nothing (and can't undo Claude's done mark).
     // Neither stamped (an old page): the request's, as before
     const n = { ...d }, fresh = stamp(r) > stamp(d) || (!stamp(r) && !stamp(d));
-    if (fresh) { for (const k of ["text", "t", "t1", "tag", "eventId", "version", "status", "drawing", "attachments", "preset", "presets"]) if (k in r) n[k] = r[k]; if (r.updatedAt) n.updatedAt = r.updatedAt; }
+    if (fresh) { for (const k of ["text", "t", "t1", "tag", "eventId", "eventIds", "version", "status", "drawing", "attachments", "preset", "presets"]) if (k in r) n[k] = r[k]; if (r.updatedAt) n.updatedAt = r.updatedAt; }
     if ("reply" in d) n.reply = d.reply; else delete n.reply;
     if ("repliedAt" in d) n.repliedAt = d.repliedAt; else delete n.repliedAt;
     if (d.repliedAt && Date.parse(d.repliedAt) > stamp(r)) n.status = d.status;   // Claude marked it done after this edit was made
@@ -581,6 +583,7 @@ async function handle(req, res) {
     });
   }
   if ((m = p.match(/^\/api\/projects\/([\w-]+)\/brief$/))) return send(res, 200, brief(m[1]), "text/plain; charset=utf-8");
+  if (p === "/api/wake" && req.method === "GET") { if (u.searchParams.get("fresh")) signedInAt = 0; }
   if (p === "/api/wake" && req.method === "GET") return send(res, 200, { thread: String(u.searchParams.get("project") || "") ? threadOf(u.searchParams.get("project")) : "", waking: [...WAKE.keys()], claudeFound: !!claudeBin(), signedIn: (() => { const b = claudeBin(); return b ? claudeSignedIn(b) : false; })() });
   if (p === "/api/status") { const pr = String(u.searchParams.get("project") || ""), th = pr ? threadOf(pr) : ""; const lw = th && LASTWAKE.get(th); return send(res, 200, { claude: { ...listening(th), bound: !!th }, ...(lw && !lw.ok && Date.now() - lw.at < 15 * 60 * 1000 ? { wakeFailed: lw.why } : {}), accent: accent() }); }
   if (p === "/api/brand") return send(res, 200, { accent: accent() });

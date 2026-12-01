@@ -71,6 +71,11 @@ td.loc{font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);max-width:230
     <div id="claudeState" class="msg hidden"></div>
     <label class="chk hidden" id="claudeRow"><input type="checkbox" id="claudeChk" checked><span><b>Connect Claude Code to Grow Reviewer</b><small>Adds one tool connection called grow-reviewer to Claude Code. Remove it any time: claude mcp remove grow-reviewer</small></span></label>
     <div class="row hidden" id="claudeBtns"><button id="bClaude">Connect Claude Code</button><button id="bClaudeOff" class="ghost">Disconnect</button></div>
+    <div id="wakeBox" class="hidden" style="border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:10px">
+      <label class="chk"><input type="checkbox" id="wakeChk"><span><b>Send my notes straight to Claude</b><small>When you press Send notes or Approve, Grow Reviewer opens that video's own Claude chat and tells it to carry on, even if you closed the chat. Claude then works without you watching, so it can use ffmpeg and render. Needs a one-time sign-in.</small></span></label>
+      <div id="wakeMsg" class="msg hidden"></div>
+      <div class="row hidden" id="wakeBtns"><button id="bSignIn">Sign in to Claude…</button><button id="bSignInCheck" class="ghost">I've signed in: check again</button></div>
+    </div>
   </section>
 
   <section class="card hidden" id="cTeam">
@@ -105,7 +110,7 @@ td.loc{font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);max-width:230
         legacy: mode !== "settings" ? { path: "/Users/you/edit-review", count: 2 } : null, claude: { found: true, registered: mode === "settings", current: mode === "settings", packaged: true },
         projects: mode === "settings" ? [{ id: "first-test-video", title: "First Test Video (v3)", status: "changes", connected: false, target: "/Volumes/Edit SSD/Grow Reviewer/projects/first-test-video", ok: true }, { id: "reel-12", title: "Reel 12", status: "approved", connected: true, target: "/Volumes/Old Drive/Grow Reviewer/projects/reel-12", ok: false }, { id: "edit-review-demo", title: "Edit Review demo", status: "preview", connected: true, target: "/Users/you/edit-review/projects/edit-review-demo", ok: true }] : [] }),
       choose: async () => ({ base: "/Volumes/Edit SSD", target: "/Volumes/Edit SSD/Grow Reviewer" }), setWorkspace: async () => ({ ok: true }), finish: async () => ({ ok: true }), connectFolder: async () => ({ linked: ["a"], relinked: [], already: [], clash: [] }),
-      relink: async () => ({ ok: true }), globalState: async () => ({ folder: mode === "settings" ? "/Volumes/Team NAS/Animations" : "", reachable: true, writable: true, count: 7, cats: { "motion-graphics": 3, typography: 2, "b-roll": 1, "on-screen": 1 } }), setGlobal: async () => ({ folder: "/Volumes/Team NAS/Animations", reachable: true, writable: true, count: 0, cats: {} }), connectClaude: async () => ({ ok: true, claude: { found: true, registered: true, current: true } }), disconnectClaude: async () => ({ ok: true }), reveal: () => {}, tryAgain: async () => ({ ok: false }), quit: () => {} };
+      relink: async () => ({ ok: true }), wakeState: async () => ({ claudeFound: true, signedIn: false, autoWake: false }), setAutoWake: async () => ({ autoWake: true }), claudeSignIn: async () => ({ ok: true }), globalState: async () => ({ folder: mode === "settings" ? "/Volumes/Team NAS/Animations" : "", reachable: true, writable: true, count: 7, cats: { "motion-graphics": 3, typography: 2, "b-roll": 1, "on-screen": 1 } }), setGlobal: async () => ({ folder: "/Volumes/Team NAS/Animations", reachable: true, writable: true, count: 0, cats: {} }), connectClaude: async () => ({ ok: true, claude: { found: true, registered: true, current: true } }), disconnectClaude: async () => ({ ok: true }), reveal: () => {}, tryAgain: async () => ({ ok: false }), quit: () => {} };
   }
   if (!gr) { document.body.innerHTML = "<p style='padding:30px'>Open this from Grow Reviewer.</p>"; return; }
   const first = () => S.mode !== "settings";
@@ -154,8 +159,14 @@ td.loc{font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);max-width:230
     const cats = Object.entries(t.cats || {}).map(([k, n]) => `${CATL[k] || k} ${n}`).join(" · ");
     note(el, (t.count ? `Found ${t.count} animation${t.count === 1 ? "" : "s"}: ${cats}.` : "No animations in this folder yet. Animations you share with the team will be saved here.") + (t.writable ? "" : " It is read-only for you: you can use these animations but not add new ones."), t.count ? "ok" : "");
   }
-  function paint() { paintTop(); paintFolder(); paintClaude(); paintTeam(); paintProjects(); }
-  async function refresh() { S = await gr.state(); if (!first()) { try { S.team = await gr.globalState(); } catch { S.team = null; } } paint(); }
+  function paintWake() {
+    const w = S.wake, box = $("#wakeBox"); show(box, !first() && !!w && w.claudeFound); box.style.display = box.classList.contains("hidden") ? "none" : "flex"; if (first() || !w || !w.claudeFound) return;
+    $("#wakeChk").checked = !!w.autoWake; show($("#wakeBtns"), !w.signedIn);
+    if (w.signedIn) note($("#wakeMsg"), w.autoWake ? "Ready. Notes you send will reach the right Claude chat, even a closed one." : "Signed in. Turn the switch on to use it.", w.autoWake ? "ok" : "");
+    else note($("#wakeMsg"), "Not signed in yet. Press Sign in, finish in the window and browser that open, then come back and check again.", w.autoWake ? "warn" : "");
+  }
+  function paint() { paintTop(); paintFolder(); paintClaude(); paintWake(); paintTeam(); paintProjects(); }
+  async function refresh() { S = await gr.state(); if (!first()) { try { S.team = await gr.globalState(); } catch { S.team = null; } try { S.wake = await gr.wakeState(); } catch { S.wake = null; } } paint(); }
 
   $("#bChoose").onclick = async () => {
     const r = await gr.choose("workspace"); if (!r) return;
@@ -178,6 +189,10 @@ td.loc{font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);max-width:230
     if (r.error) note($("#connMsg"), r.error, "bad"); else { const n = r.linked.length + r.relinked.length; note($("#connMsg"), n ? `Connected ${n} project${n === 1 ? "" : "s"}${r.relinked.length ? ` (${r.relinked.length} found at their new place)` : ""}.` : r.already.length ? "Those projects are already connected." : "No projects found in that folder.", n || r.already.length ? "ok" : "warn"); }
     await refresh();
   };
+  $("#wakeChk").onchange = async () => { const r = await gr.setAutoWake($("#wakeChk").checked); if (r && r.error) note($("#wakeMsg"), r.error, "bad"); else { S.wake = await gr.wakeState(); paintWake(); } };
+  const waitForSignIn = async () => { for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 3000)); S.wake = await gr.wakeState(); paintWake(); if (S.wake && S.wake.signedIn) return; } };
+  $("#bSignIn").onclick = async () => { const r = await gr.claudeSignIn(); if (r && r.error) return note($("#wakeMsg"), r.error, "bad"); note($("#wakeMsg"), "A Terminal window opened. Sign in there (a browser page opens), then this updates by itself.", ""); waitForSignIn(); };
+  $("#bSignInCheck").onclick = async () => { S.wake = await gr.wakeState(); paintWake(); };
   $("#bTeam").onclick = async () => { const f = await gr.choose("global"); if (!f) return; $("#bTeam").disabled = true; note($("#teamMsg"), "Looking inside the folder…", ""); const r = await gr.setGlobal(f); $("#bTeam").disabled = false; if (r && r.error) note($("#teamMsg"), r.error, "bad"); else await refresh(); };
   $("#bTeamOff").onclick = async () => { await gr.setGlobal(""); await refresh(); };
   $("#bClaude").onclick = async () => { $("#bClaude").disabled = true; const r = await gr.connectClaude(); $("#bClaude").disabled = false; S.claude = r.claude || S.claude; if (!r.ok) note($("#claudeState"), r.error || "Couldn't connect.", "bad"); else paintClaude(); };
