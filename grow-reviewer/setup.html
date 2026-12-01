@@ -29,7 +29,10 @@ button.primary{background:var(--accent);border-color:var(--accent);color:var(--a
 button.sm{padding:4px 10px;font-size:12px} button.ghost{background:transparent;border-color:transparent;color:var(--muted)}
 .chk{display:flex;gap:10px;align-items:flex-start;color:var(--text);cursor:pointer} .chk input{margin-top:4px;accent-color:var(--accent)} .chk span small{display:block;color:var(--muted);font-size:12.5px}
 .msg{padding:10px 12px;border-radius:9px;font-size:13px;border:1px solid var(--line2);background:var(--raised)} .msg.warn{border-color:rgba(245,184,75,.5);color:var(--warn)} .msg.bad{border-color:rgba(241,112,107,.5);color:var(--bad)} .msg.ok{border-color:rgba(74,222,128,.45);color:var(--ok)}
-.hidden{display:none!important}
+.hidden,.off{display:none!important}
+.stepped .num{display:none}
+.dots{display:flex;gap:6px;margin-top:6px}.dots i{width:22px;height:4px;border-radius:2px;background:var(--line2)}.dots i.on{background:var(--accent)}
+.how{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:12px;counter-reset:s}.how li{display:flex;gap:12px;align-items:flex-start;color:var(--text)}.how li::before{counter-increment:s;content:counter(s);flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--accent-d);font-size:12px;font-weight:700}.how small{display:block;color:var(--muted);font-size:12.5px}
 .foot{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:4px;position:sticky;bottom:0;background:linear-gradient(transparent,var(--bg) 35%);padding:18px 0 4px}
 .foot .hint{color:var(--muted);font-size:12.5px}
 table{width:100%;border-collapse:collapse;font-size:13px} td,th{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:middle} th{color:var(--muted);font-weight:600;font-size:12px}
@@ -43,7 +46,7 @@ td.loc{font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);max-width:230
 </head>
 <body>
 <div class="wrap">
-  <header><img src="logo.png" alt=""><div><h1>Grow <em>Reviewer</em></h1><p class="sub" id="sub"></p></div></header>
+  <header><img src="logo.png" alt=""><div><h1>Grow <em>Reviewer</em></h1><p class="sub" id="sub"></p><div class="dots hidden" id="dots"><i></i><i></i><i></i></div></div></header>
 
   <div id="missing" class="msg warn hidden"></div>
 
@@ -108,16 +111,27 @@ td.loc{font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);max-width:230
     <div class="row"><button id="bUpdate">Check for updates</button></div>
   </section>
 
+  <section class="card hidden" id="cHow">
+    <h2><span>You're ready. Here's how it works</span></h2>
+    <ol class="how">
+      <li><span><b>Ask Claude to edit a video.</b><small>Claude makes a quick preview and opens it here. Nothing heavy renders yet.</small></span></li>
+      <li><span><b>Watch it and leave notes.</b><small>Press N for a note at any moment, draw on the picture, or double-click the white cursor on the timeline to mark a stretch.</small></span></li>
+      <li><span><b>Send notes to Claude, or approve.</b><small>Claude applies your notes and shows the next version. Approve when it's right and Claude renders the final.</small></span></li>
+    </ol>
+    <p id="howWhere"></p>
+    <p>You'll only see this once. Settings, updates and these connections live in the Grow Reviewer menu.</p>
+  </section>
+
   <div class="foot">
     <span class="hint" id="hint"></span>
-    <div class="row"><button id="bQuit" class="ghost hidden">Quit</button><button id="bGo" class="primary">Open Grow Reviewer</button></div>
+    <div class="row"><button id="bQuit" class="ghost hidden">Quit</button><button id="bBack" class="ghost hidden">Back</button><button id="bGo" class="primary">Open Grow Reviewer</button></div>
   </div>
 </div>
 <script>
 (function () {
   const $ = s => document.querySelector(s), show = (el, on = true) => el.classList.toggle("hidden", !on);
   const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  let gr = window.gr, S = null, picked = null, busy = false;
+  let gr = window.gr, S = null, picked = null, busy = false, step = 1;
   if (!gr && /demo/.test(location.search)) {   // a stand-in for looking at this page in a browser
     const m = /demo=(\w+)/.exec(location.search); const mode = m ? m[1] : "first";
     gr = { state: async () => ({ mode, version: "1.0.1", workspace: mode === "settings" ? "/Volumes/Edit SSD/Grow Reviewer" : null, missing: mode === "missing" ? "/Volumes/Edit SSD/Grow Reviewer" : null, suggested: "/Users/you/Documents/Grow Reviewer",
@@ -191,7 +205,18 @@ td.loc{font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);max-width:230
     if (w.signedIn) note($("#wakeMsg"), w.autoWake ? "Ready. Notes you send will reach the right Claude chat, even a closed one." : "Signed in. Turn the switch on to use it.", w.autoWake ? "ok" : "");
     else note($("#wakeMsg"), "Not signed in yet. Press Sign in, finish in the window and browser that open, then come back and check again.", w.autoWake ? "warn" : "");
   }
-  function paint() { paintTop(); paintFolder(); paintDesktop(); paintClaude(); paintWake(); paintTeam(); paintProjects(); }
+  const stepped = () => first() && !S.missing;
+  const TITLES = ["Where your projects live", "Connect Claude", "You're ready"];
+  function paintSteps() {   // first run only: one short step at a time (folder, Claude, how it works)
+    const on = stepped(); document.body.classList.toggle("stepped", on); show($("#dots"), on); show($("#cHow"), on && step === 3);
+    for (const [id, n] of [["cFolder", 1], ["cDesktop", 2], ["cClaude", 2], ["cHow", 3]]) $("#" + id).classList.toggle("off", on && step !== n);
+    show($("#bBack"), on && step > 1); if (!on) return;
+    $$dots().forEach((d, i) => d.classList.toggle("on", i < step)); $("#sub").textContent = `Step ${step} of 3 · ${TITLES[step - 1]}`;
+    $("#bGo").textContent = step < 3 ? "Next" : "Open Grow Reviewer"; $("#howWhere").innerHTML = picked ? `Your projects are saved in <b>${esc(picked)}</b>.` : "";
+    $("#hint").textContent = step === 1 && !picked ? "Choose a folder first: Grow Reviewer needs somewhere to save your projects." : step === 2 ? "Optional: you can also do this later in Settings." : "";
+  }
+  const $$dots = () => [...document.querySelectorAll("#dots i")];
+  function paint() { paintTop(); paintFolder(); paintDesktop(); paintClaude(); paintWake(); paintTeam(); paintProjects(); paintSteps(); }
   async function refresh() { S = await gr.state(); if (!first()) { try { S.team = await gr.globalState(); } catch { S.team = null; } try { S.wake = await gr.wakeState(); } catch { S.wake = null; } } paint(); }
 
   $("#bChoose").onclick = async () => {
@@ -227,8 +252,13 @@ td.loc{font:11.5px ui-monospace,Menlo,monospace;color:var(--muted);max-width:230
   $("#bClaudeOff").onclick = async () => { await gr.disconnectClaude(); await refresh(); };
   $("#bUpdate").onclick = async () => { $("#bUpdate").disabled = true; $("#bUpdate").textContent = "Checking…"; await gr.checkUpdates(); $("#bUpdate").disabled = false; $("#bUpdate").textContent = "Check for updates"; };
   $("#bQuit").onclick = () => gr.quit();
+  $("#bBack").onclick = () => { if (step > 1) { step--; paintSteps(); window.scrollTo(0, 0); } };
   $("#bGo").onclick = async () => {
     if (busy) return;
+    if (stepped() && step < 3) {
+      if (step === 1 && !picked) { note($("#folderMsg"), "Choose the folder first. Grow Reviewer needs somewhere to save your projects, so it can't open without one.", "bad"); return; }
+      step++; paintSteps(); window.scrollTo(0, 0); return;
+    }
     if (!first()) return gr.finish({});
     if (S.missing && !picked) { const r = await gr.tryAgain(); if (!r.ok) note($("#folderMsg"), "Still not there. Connect the drive, or choose another folder.", "bad"); return; }
     if (!picked) { note($("#folderMsg"), "Choose the folder first. Grow Reviewer needs somewhere to save your projects, so it can't open without one.", "bad"); $("#cFolder").scrollIntoView({ behavior: "smooth" }); return; }
