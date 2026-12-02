@@ -25,8 +25,25 @@ function launchApp() {
 }
 let inflight = 0, ended = false; const maybeExit = () => { if (ended && inflight === 0) setTimeout(() => process.exit(0), 100); };
 async function forward(line) { inflight++; try { await forward1(line); } finally { inflight--; maybeExit(); } }
+// The Claude Code handshake (initialize, tools/list, ping...) is answered right here, from the same mcp-tools.json the app uses. Claude Code starts this bridge for
+// EVERY session, so opening the app for the handshake would pop Grow Reviewer up whenever anyone opens Claude Code. The app is only opened when a tool is actually used.
+let META = null; try { META = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "app", "mcp-tools.json"), "utf8")); if (!Array.isArray(META.tools)) META = null; } catch {}
+function local(msg) {
+  if (!META || !msg || msg.id === undefined) return null;
+  const ok = result => ({ jsonrpc: "2.0", id: msg.id, result });
+  switch (msg.method) {
+    case "initialize": { const v = (msg.params || {}).protocolVersion; return ok({ protocolVersion: ["2025-06-18", "2025-03-26", "2024-11-05"].includes(v) ? v : "2025-03-26", capabilities: { tools: { listChanged: false } }, serverInfo: { name: "grow-reviewer", version: process.env.GROW_REVIEWER_VERSION || "bridge" }, instructions: META.instructions }); }
+    case "ping": return ok({});
+    case "tools/list": return ok({ tools: META.tools });
+    case "resources/list": return ok({ resources: [] });
+    case "prompts/list": return ok({ prompts: [] });
+  }
+  return null;
+}
 async function forward1(line) {
   let msg; try { msg = JSON.parse(line); } catch { return; }
+  if (META && msg && msg.id === undefined && typeof msg.method === "string" && msg.method.startsWith("notifications/")) return;   // nothing to tell the app
+  const mine = local(msg); if (mine) { process.stdout.write(JSON.stringify(mine) + "\n"); return; }
   const answer = (id, error) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: id ?? null, error }) + "\n");
   for (let attempt = 0; attempt < 2; attempt++) {
     try { const r = await post(line); if (r.body && r.status !== 202) process.stdout.write(r.body.replace(/\n/g, " ") + "\n"); return; }

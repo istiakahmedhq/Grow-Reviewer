@@ -1,0 +1,189 @@
+{
+ "instructions": "Grow Reviewer keeps each video as its own project folder with its history. Call projects first. Use register to put a preview up for review, notes to read what the creator wants changed, reply on every note you handled, log to record decisions, project to catch up on a video from an earlier chat.",
+ "tools": [
+  {
+   "name": "projects",
+   "description": "List every video project in the Grow Reviewer workspace: id, title, status, open notes, and which Claude chat owns it. Call this first when the creator mentions a video, so you continue an existing project instead of starting a new one.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  {
+   "name": "project",
+   "description": "Everything about one video project: its PROJECT.md history (versions, every round of notes and what was done) plus the open notes with attachment and animation-preset paths. Read this when you come back to a video, in any chat.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "project id"
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  {
+   "name": "notes",
+   "description": "The creator's OPEN notes on a video, with exact timestamps, which edit each is about, pen drawings, attachments and animation presets (a preset note means: copy that animation exactly). Use after the creator sends notes.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  {
+   "name": "reply",
+   "description": "Answer a note after you handled it: marks it done and shows your reply in the app. Reply on EVERY note you handled, one line saying what you changed.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "note": {
+      "type": "string",
+      "description": "note id"
+     },
+     "text": {
+      "type": "string",
+      "description": "what you changed, one line"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "done",
+       "open"
+      ],
+      "description": "default done"
+     }
+    },
+    "required": [
+     "id",
+     "note",
+     "text"
+    ]
+   }
+  },
+  {
+   "name": "log",
+   "description": "Write down something future chats must know about this video (a decision, a style choice, why something was done). It is saved in the project's own folder and shown in PROJECT.md.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "entry": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "entry"
+    ]
+   }
+  },
+  {
+   "name": "preview_settings",
+   "description": "How to render the review PREVIEW (set by the creator in the app): short edge, bitrate, sizes and ffmpeg arguments. Never guess the quality and never ask the creator: read it here.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  {
+   "name": "final",
+   "description": "After the creator APPROVES a video in the app and you rendered the full-quality final: put it in the project. Saves the file in the project's own final/ folder and marks the project final. Use an absolute path.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "path": {
+      "type": "string",
+      "description": "absolute path of the final render"
+     }
+    },
+    "required": [
+     "id",
+     "path"
+    ]
+   }
+  },
+  {
+   "name": "animations",
+   "description": "The creator's animation library, by category: motion-graphics, typography (text), b-roll (including how it appears on screen), on-screen. Each entry has the code breakdown path (HyperFrames) and the preview GIF path. Use it when the creator asks for a kind of animation (\"a typography pop-in\") or a note names a preset: read its breakdown and recreate that motion exactly.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "category": {
+      "type": "string",
+      "enum": [
+       "motion-graphics",
+       "typography",
+       "b-roll",
+       "on-screen"
+      ],
+      "description": "optional filter"
+     }
+    }
+   }
+  },
+  {
+   "name": "register",
+   "description": "Put a rendered preview in Grow Reviewer for the creator to review (creates the project folder, keeps every version, ties the video to this chat). Use absolute paths. Pass chat_id = the value of $CLAUDE_CODE_SESSION_ID (run: echo $CLAUDE_CODE_SESSION_ID) so notes and approvals come back to this chat. Use a NEW id for a new project; reuse an id to add a new version of the same project. After it, start the background listener: python3 ~/.claude/skills/edit-review/scripts/review_wait.py",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "preview": {
+      "type": "string",
+      "description": "absolute path of the 720p preview .mp4"
+     },
+     "original": {
+      "type": "string",
+      "description": "absolute path of the 720p untouched footage"
+     },
+     "events": {
+      "type": "string",
+      "description": "absolute path of events.json"
+     },
+     "words": {
+      "type": "string",
+      "description": "absolute path of words.json"
+     },
+     "batch": {
+      "type": "string"
+     },
+     "chat_id": {
+      "type": "string"
+     },
+     "adopt": {
+      "type": "boolean",
+      "description": "take over a video made in another chat (only when the creator says so)"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "preview"
+    ]
+   }
+  }
+ ]
+}
