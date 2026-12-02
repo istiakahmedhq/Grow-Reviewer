@@ -47,7 +47,8 @@ async function forward1(line) {
   const answer = (id, error) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: id ?? null, error }) + "\n");
   for (let attempt = 0; attempt < 2; attempt++) {
     try { const r = await post(line); if (r.body && r.status !== 202) process.stdout.write(r.body.replace(/\n/g, " ") + "\n"); return; }
-    catch (e) { if (attempt === 0 && await launchApp()) continue; if (msg && msg.id !== undefined) answer(msg.id, { code: -32000, message: "Grow Reviewer isn't running and couldn't be opened. Open the Grow Reviewer app, then try again." }); return; }
+    catch (e) { if (attempt === 0 && (!META || (msg && msg.method === "tools/call")) && await launchApp()) continue;   // only a real tool call opens the app
+      if (META && msg && msg.id !== undefined && msg.method !== "tools/call") { answer(msg.id, { code: -32601, message: "Method not found" }); return; } if (msg && msg.id !== undefined) answer(msg.id, { code: -32000, message: "Grow Reviewer isn't running and couldn't be opened. Open the Grow Reviewer app, then try again." }); return; }
   }
 }
 let buf = ""; process.stdin.setEncoding("utf8");

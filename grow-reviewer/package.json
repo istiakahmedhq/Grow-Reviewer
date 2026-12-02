@@ -1,7 +1,7 @@
 {
   "name": "grow-reviewer",
   "productName": "Grow Reviewer",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Grow Reviewer: review video edits, leave timestamped notes, and send them to Claude.",
   "author": "Grow Motions",
   "main": "main.js",
